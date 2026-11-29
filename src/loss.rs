@@ -87,6 +87,10 @@ pub enum LossKind {
     /// ○ or ● ([`TICK_1`], [`TICK_2`]), which STS has no symbol for: the
     /// frame goes on showing the drawing before it.
     InBetweens,
+    /// A value given again where it is already showing — a drawing
+    /// specified anew, not held — which a format that stores the value on
+    /// every frame (DiTiS, STS) cannot tell from the drawing held.
+    Repeated,
     /// Keys the format the sheet was read from had, that this crate keeps
     /// only for that format ([`Sheet::extra`], [`TimeTable::extra`] and the
     /// like), by name. DiTiS's `fps` is one.
@@ -191,6 +195,7 @@ impl fmt::Display for Loss {
             LossKind::Camera => "the camerawork".to_string(),
             LossKind::Marks => "the key and reference marks (p1)".to_string(),
             LossKind::InBetweens => "the in-between marks ○ ●".to_string(),
+            LossKind::Repeated => "a value given again where it was already showing".to_string(),
             LossKind::Keys(k) => format!("the keys kept from the file ({})", k.join(", ")),
             LossKind::Fields(ids) => {
                 format!("the fields kept from the file (fieldId {})", ids.join(", "))
@@ -214,11 +219,13 @@ impl fmt::Display for Loss {
             LossKind::Drawing(v) => {
                 return write!(f, "{to} holds drawing numbers from 1 to 65535, not {v:?}")
             }
-            LossKind::TooBig(n) => return write!(
+            LossKind::TooBig(n) => {
+                return write!(
                 f,
                 "{to} stores a value on every frame, and this sheet would take {n}, more than {}",
                 ditis::MAX_CELLS
-            ),
+            )
+            }
         };
         write!(f, "{to} has no place for {what}; left out")
     }
@@ -441,6 +448,11 @@ fn table_losses(r: &mut Report, i: usize, t: &TimeTable, foreign: Option<Format>
                 r.lose(LossKind::InBetweens, column(c, *f));
             }
         }
+        if matches!(to, Format::Ditis | Format::Sts) {
+            if let Some(f) = repeated(track, t.duration) {
+                r.lose(LossKind::Repeated, column(c, f));
+            }
+        }
     }
 
     if let Some(from) = foreign {
@@ -469,6 +481,31 @@ fn table_losses(r: &mut Report, i: usize, t: &TimeTable, foreign: Option<Format>
     if to == Format::Sts {
         sts_refusals(r, i, t);
     }
+}
+
+/// The first frame inside the sheet where a column is given the drawing or
+/// in-between mark it is already showing. A hyphen goes on with what is
+/// showing and is not a value of its own. An empty cell given again is not
+/// counted: a column opening on × is how exchange sheets start one, and
+/// DiTiS holds × and nothing as the same.
+fn repeated(track: &Track, duration: usize) -> Option<usize> {
+    let mut showing = NULL_CELL;
+    let mut frames: Vec<&(usize, crate::Cell)> = track.frames.iter().collect();
+    frames.sort_by_key(|(f, _)| *f);
+    for (f, cell) in frames {
+        if *f >= duration {
+            break;
+        }
+        let v = cell.value.as_str();
+        if v == HYPHEN {
+            continue;
+        }
+        if v == showing && v != NULL_CELL && !v.is_empty() {
+            return Some(*f);
+        }
+        showing = v;
+    }
+    None
 }
 
 /// What `sts::to_bytes` refuses, checked the way it checks: the length, the
