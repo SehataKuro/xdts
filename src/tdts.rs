@@ -60,24 +60,30 @@
 //! its camerawork note by passing through a converter.
 //!
 //! Cell data goes in field 0, exactly as in XDTS, and the dialogue and
-//! camerawork fields are written where the sheet has them. A converter whose
+//! camerawork fields are written where the sheet has them. The application
+//! has two cell columns: CLIP STUDIO PAINT's Ver.1.13.0 release notes say it
+//! gained a 動画欄 (CELL column) beside its ACTION column. A converter whose
 //! TDTS column ids this crate was checked against calls field 0 ACTION and
 //! field 4 CELL, and says the application shows field 4 in preference to
 //! field 0 where both have data. So a sheet is read from field 4 when that
 //! column has anything in it and from field 0 otherwise, and is written back
 //! to the column it came from; a new sheet goes in field 0, which is where
-//! the sheet in `tests/data/` has its cells. None of this is official, and
-//! `tests/data/` has nothing in field 4, so the tests for it are built by
-//! hand.
+//! the sheet in `tests/data/` has its cells. The column not read is kept
+//! whole in [`TimeTable::extra_fields`] and written back too: a sheet with
+//! cells in both is someone's ACTION column and someone's CELL column, and
+//! saving it again must not empty either. That the CELL column is field 4
+//! is not official, and `tests/data/` has nothing in field 4, so the tests
+//! for it are built by hand.
 //!
 //! The p1 extension's `options` and `subversion` are XDTS's, and nothing says
 //! the application behind TDTS knows those keys, so a cell's marks are left
 //! out here rather than written into a file that may be refused for having
 //! them.
 //!
-//! Fields 1, 2 and 4 and the work slip are written as the empty structure the
-//! application saves: this crate has nothing to put in them, and a file
-//! without them is not the format.
+//! Fields this crate has no model for — 1 and 2, and whichever cell column
+//! the cells are not in — go back as the file had them where the sheet was
+//! read from TDTS, and otherwise as the empty structure the application
+//! saves, as the work slip does: a file without them is not the format.
 
 use crate::json::{self, Value};
 use crate::xdts;

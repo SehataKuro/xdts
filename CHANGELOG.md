@@ -1,5 +1,34 @@
 # 変更履歴
 
+## 未公開（互換性のない変更を含むので 0.3.0 になる予定）
+
+制作データが失われる不具合と、外から来たファイルでプロセスが落ちる不具合を直し、変換で失われるものを書く前に知らせる仕組みを加えた版です。
+
+### 直した不具合
+
+- **TDTS の ACTION 欄が消える**：セル欄が2つとも使われている TDTS は欄4（CELL 欄）から読み、欄0（ACTION 欄）を捨てていたので、TDTS で保存し直すと ACTION 欄が空になっていました。モデルに無い欄（欄1・2など）とそのヘッダも同じく消えていました。今は `TimeTable::extra_fields` / `extra_headers` に丸ごと保ち、読んだ形式に書き戻します
+- **OpenToonz のシーンの列がずれる**：サウンド列を詰めていたため、サウンド列より後ろの列が1つずつ左にずれていました。OpenToonz の書き出しと同じく、サウンド列も空の列として1列を占めます。列は「名前のある最後の列」ではなく「何かを持つ最後の列」まで（OpenToonz の `getFirstFreeColumnIndex` と同じ）になり、末尾の台詞列なども残ります
+- **数百バイトのファイルでプロセスが落ちる**：40億コマを名乗る XDTS を DiTiS に書くとメモリ確保に失敗して abort していました。セルの並びや台詞の範囲が巨大なシーン、フレーム番号がオーバーフローするシーン、タグの入れ子が深いシーン（スタックオーバーフロー）も同様でした。どれもエラーを返します
+- XDTS の読み込みが欄4をセル欄として読んでいました。欄4は TDTS の欄で、XDTS では知らない欄として保ちます
+
+### 追加
+
+- `Sheet::losses(Format)`：書く前に、そのシートが持っていて書き先に置き場所のないものを `Loss`（種類 `LossKind`・場所・書き出しが断られるか）の一覧で返します。どの形式でも、断られるものを含む一覧と書き出しの失敗が一致することをテストしています
+- `examples/convert` が失われるものを表示し、`--strict` で1つでも失われる出力を書かなくなりました
+- XDTS version 11（DiTiS 初期版の独自の番号）を、DiTiS がそう書いた意味で読みます（`xdts::DITIS_11`）
+- `MAX_FRAMES`（100万コマ）と `ditis::MAX_CELLS`（1,000万値）
+- `Format::Sts`（`Sheet::losses` で書き先に指定するため。`read_from` にはなりません）
+- テスト：`tests/p1.rs`（印と絵の番号の組）、`tests/losses.rs`、`tests/robustness.rs`、AE_RemapTria の STS（`tests/data/remaptria_sjis.sts`、MIT）
+- FORMATS.md：公式資料の再確認（version 11 は存在しないこと、CSP Ver.1.13.0 のリリースノート）、他のアプリケーションの対応表、手動検証のチェックリスト、今後の開発項目
+
+### 互換性のない変更
+
+- `TimeTable` に `extra_fields` と `extra_headers` が増えました。構造体リテラルには `..Default::default()` を付けてください
+- `ditis::to_string` と `ditis::to_value` が `Result` を返します（`MAX_CELLS` を超えるシートは `Error::Unsupported`）
+- `xdts::time_table_from_value` が `Result` を返します（`MAX_FRAMES` を超えるコマは `Error::Parse`）
+- `MAX_FRAMES` を超える長さ・コマ番号を持つファイルは、どの形式でも `Error::Parse` になります
+- TNZ：サウンド列が列を占め、末尾の名前のない列も中身があれば残るので、列の数と番号が変わることがあります
+
 ## 0.2.0
 
 STS・DiTiS の読み書きと、OpenToonz のシーン（TNZ）の読み込みを加えた版です。`Format` に値を足したので 0.2.0 です。
