@@ -53,8 +53,12 @@
 //! off the sheet: 10 once a camera move has coordinates, 5 otherwise, which
 //! keeps a sheet that does not need the newer format readable by the readers
 //! that only have the older one. [`from_str`] accepts both, and does not
-//! refuse a version it has not heard of — version 11 files exist in the wild
-//! and their time tables are the same shape.
+//! refuse a version it has not heard of. Files saying version 11 exist, but
+//! no specification has it: as far as anything public shows, they are what
+//! DiTiS's first releases wrote, with DiTiS's own marks in the cells, and
+//! they are read as DiTiS meant them ([`DITIS_11`]). The published
+//! specifications, the latest dated 2022-12-06, define 5 and 10 and nothing
+//! else.
 //!
 //! All three fields are written: 0 (cells), and 3 (dialogue) and 5
 //! (camerawork) where the sheet has them.
@@ -749,6 +753,9 @@ pub(crate) fn from_value_as(v: &Value, format: Format, keys: &Keys) -> Result<Sh
         .iter()
         .map(|tt| time_table_from_value_with(tt, keys.table, format == Format::Tdts))
         .collect::<Result<_, _>>()?;
+    if format == Format::Xdts && v.get("version").and_then(|n| n.as_index()) == Some(DITIS_11) {
+        sheet.tables.iter_mut().for_each(read_as_ditis_11);
+    }
     sheet.read_from = Some(format);
     sheet.extra = extra_of(v, keys.root);
     if let Some(h) = v.get("header") {
@@ -757,10 +764,52 @@ pub(crate) fn from_value_as(v: &Value, format: Format, keys: &Keys) -> Result<Sh
     Ok(sheet)
 }
 
+/// The version DiTiS's first releases wrote on XDTS (295b38e, 2026-02-22, to
+/// cef38d4, 2026-10-12), which no published specification has: the only
+/// "version 11" anything public shows. DiTiS's own notes now call it DiTiS's
+/// own and write 5 or 10 instead.
+///
+/// That writer (`generateXdtsData` in its `js/parsers.js`) put DiTiS's own
+/// value on every frame that had one: a change point on every frame, the
+/// drawing repeated, and its own marks as they are — `×` for empty, `○` and
+/// `●` for the in-betweens, `-` for "as before" — where the format has its
+/// symbols. Read today, DiTiS turns those marks into the symbols when it
+/// writes the file again (`encodeTimesheetValue`). So this crate reads such
+/// a file as DiTiS does: the marks are the symbols they stand for, and a
+/// frame that only repeats the one before is no change.
+pub const DITIS_11: u32 = 11;
+
+/// A version 11 time table as DiTiS meant it; see [`DITIS_11`].
+fn read_as_ditis_11(t: &mut TimeTable) {
+    for track in &mut t.tracks {
+        let mut previous: Option<String> = None;
+        track.frames.retain_mut(|(_, cell)| {
+            let symbol = match cell.value.as_str() {
+                "×" => Some(crate::NULL_CELL),
+                "○" => Some(crate::TICK_1),
+                "●" => Some(crate::TICK_2),
+                "-" => Some(crate::HYPHEN),
+                _ => None,
+            };
+            if let Some(s) = symbol {
+                cell.value = s.to_string();
+            }
+            let repeat = cell.value != crate::HYPHEN
+                && cell.options.is_empty()
+                && previous.as_deref() == Some(cell.value.as_str());
+            if cell.value != crate::HYPHEN {
+                previous = Some(cell.value.clone());
+            }
+            !repeat
+        });
+    }
+}
+
 /// Read an XDTS file, with or without a BOM.
 ///
 /// Any version is accepted, including one this crate has not heard of:
-/// the time tables are the same shape. Fails if the first line is not
+/// the time tables are the same shape. Version 11 is read as DiTiS wrote it;
+/// see [`DITIS_11`]. Fails if the first line is not
 /// [`HEADER`], or there are no time tables.
 pub fn from_str(text: &str) -> Result<Sheet, Error> {
     let text = text.trim_start_matches('\u{feff}');

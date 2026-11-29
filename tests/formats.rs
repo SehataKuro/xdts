@@ -1337,3 +1337,67 @@ fn a_key_the_other_format_models_is_kept_as_well() {
     assert_eq!(s.tables[0].direction, "PAN");
     assert!(x::to_string(&s, &WriteOptions::default()).contains("\"direction\": \"PAN\""));
 }
+
+/// XDTS "version 11" is what DiTiS's first releases wrote (295b38e to
+/// cef38d4), and nothing else that is public. This document is built here in
+/// the shape that writer's source gives — `generateXdtsData` and
+/// `saveXdtsFileInternal` in DiTiS's js/parsers.js at 295b38e: no header, a
+/// `free` beside the tables, a run of null keys, a change point on every
+/// frame that has a value, and DiTiS's own marks written as they are. It is
+/// not a file DiTiS wrote; see FORMATS.md for how to make one.
+fn ditis_11() -> String {
+    let frame = |f: usize, v: &str| {
+        format!(r#"{{"data":[{{"fontColorId":0,"id":0,"values":["{v}"]}}],"frame":{f}}}"#)
+    };
+    let track = |no: usize, values: &[&str]| {
+        let frames: Vec<String> = values
+            .iter()
+            .enumerate()
+            .map(|(f, v)| frame(f, v))
+            .collect();
+        format!(r#"{{"frames":[{}],"trackNo":{no}}}"#, frames.join(","))
+    };
+    let a = track(0, &["1", "1", "1", "2", "○", "○", "3", "3", "×"]);
+    let b = track(1, &["×", "×", "×", "5", "5", "5", "SYMBOL_NULL_CELL"]);
+    let doc = format!(
+        r#"{{"free":[],"timeTables":[{{"comas":null,"duration":12,"fields":[{{"fieldId":0,"tracks":[{a},{b}]}}],"footDummykomas":24,"headDummykomas":24,"komas":null,"name":"Sheet1","tableHeader":null,"tableHeaders":null,"timeLineHeaders":null,"timeTableData":null,"timeTableHeaders":[{{"fieldId":0,"names":["A","B","C"]}}]}}],"version":11}}"#
+    );
+    let pretty = json::parse(&doc).unwrap().to_pretty_indent(4);
+    format!("{}\n{pretty}", x::HEADER)
+}
+
+#[test]
+fn version_11_is_read_as_ditis_wrote_it() {
+    use xdts::{NULL_CELL, TICK_1};
+    let s = x::from_str(&ditis_11()).unwrap();
+    let t = &s.tables[0];
+    let values = |i: usize| -> Vec<(usize, String)> {
+        t.tracks[i]
+            .frames
+            .iter()
+            .map(|(f, c)| (*f, c.value.clone()))
+            .collect()
+    };
+    let v = |a: &[(usize, &str)]| -> Vec<(usize, String)> {
+        a.iter().map(|(f, s)| (*f, s.to_string())).collect()
+    };
+    // DiTiS's marks are the symbols they stand for, and a frame that only
+    // repeats the one before is no change: the sheet DiTiS meant.
+    assert_eq!(
+        values(0),
+        v(&[(0, "1"), (3, "2"), (4, TICK_1), (6, "3"), (8, NULL_CELL)])
+    );
+    assert_eq!(values(1), v(&[(0, NULL_CELL), (3, "5"), (6, NULL_CELL)]));
+    assert_eq!(t.columns, ["A", "B", "C"]);
+
+    // Written again it is a published version, and the same sheet.
+    let again = x::to_string(&s, &WriteOptions::default());
+    assert!(again.contains("\"version\": 5"));
+    assert_eq!(x::from_str(&again).unwrap().tables[0].tracks, t.tracks);
+
+    // Another version is read as written: × is only DiTiS's in version 11.
+    let five = ditis_11().replacen("\"version\": 11", "\"version\": 5", 1);
+    let s5 = x::from_str(&five).unwrap();
+    assert_eq!(s5.tables[0].tracks[0].frames.len(), 9);
+    assert_eq!(s5.tables[0].tracks[0].value_at(8), Some("×"));
+}

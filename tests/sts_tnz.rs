@@ -301,3 +301,33 @@ fn a_sound_column_keeps_its_place() {
     let s = tnz::from_str(&scene(sound_at_end)).unwrap();
     assert_eq!(table(&s).columns, ["A", "", "B", ""]);
 }
+
+/// An STS from another program that writes the format — AE_RemapTria's
+/// sample sheet (MIT; see NOTICE) — with Shift_JIS column names and a
+/// four-digit drawing number. Its names come out as the characters they
+/// are, its cells as the numbers they are, and written back the cells are
+/// the same bytes; only the names differ, because this crate writes them as
+/// UTF-8, as DiTiS does.
+#[test]
+fn an_sts_from_another_writer_reads() {
+    let bytes = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/remaptria_sjis.sts"
+    ))
+    .unwrap();
+    let s = sts::from_bytes(&bytes).unwrap();
+    let t = table(&s);
+    assert_eq!(t.duration, 144);
+    assert_eq!(t.columns.len(), 12);
+    assert_eq!(&t.columns[..4], ["AAAAAA", "B上", "C", "Dあ"]);
+    assert_eq!(values(&t.tracks[0]), [(0, "9999")]);
+    assert_eq!(
+        values(&t.tracks[3]),
+        [(110, "15"), (117, "16"), (124, NULL_CELL)]
+    );
+
+    let out = sts::to_bytes(&s).unwrap();
+    let cells = 23 + 2 * 12 * 144;
+    assert_eq!(out[..cells], bytes[..cells], "the cells changed");
+    assert_eq!(sts::from_bytes(&out).unwrap().tables[0].columns, t.columns);
+}
