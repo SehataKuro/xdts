@@ -409,13 +409,9 @@ fn sheet_value(t: &TimeTable, index: usize, own: bool, budget: &mut usize) -> Re
             .map(|c| Value::from(t.columns.get(c).cloned().unwrap_or_default()))
             .collect(),
     );
-    let read = own
-        .then(|| t.extra.iter().find(|(k, _)| k == "data"))
-        .flatten()
-        .map(|(_, v)| v);
-    let data = match read {
-        Some(v) if unchanged(t, v) => v.clone(),
-        _ => data_value(t, columns, budget)?,
+    let data = match data_as_read(t, own) {
+        Some(v) => v.clone(),
+        None => data_value(t, columns, budget)?,
     };
     let modelled = |key: &str| -> Option<Value> {
         match key {
@@ -455,13 +451,45 @@ fn sheet_value(t: &TimeTable, index: usize, own: bool, budget: &mut usize) -> Re
     Ok(Value::Object(m))
 }
 
+/// The `data` a sheet read from DiTiS can go back with as it was read, if it
+/// can: see "Byte for byte".
+fn data_as_read(t: &TimeTable, own: bool) -> Option<&Value> {
+    own.then(|| t.extra.iter().find(|(k, _)| k == "data"))
+        .flatten()
+        .map(|(_, v)| v)
+        .filter(|v| unchanged(t, v))
+}
+
+/// How many values writing this sheet as DiTiS would build: every frame up
+/// to the empty end of every column written from the model. A column that
+/// goes back as it was read builds none.
+pub(crate) fn values_to_write(sheet: &Sheet) -> usize {
+    let own = sheet.read_from == Some(Format::Ditis);
+    sheet
+        .tables
+        .iter()
+        .filter(|t| data_as_read(t, own).is_none())
+        .map(|t| {
+            column_lens(t)
+                .iter()
+                .fold(0usize, |a, &n| a.saturating_add(n))
+        })
+        .fold(0usize, usize::saturating_add)
+}
+
+fn column_lens(t: &TimeTable) -> Vec<usize> {
+    let empty = Track::default();
+    let columns = t.columns.len().max(t.tracks.len());
+    (0..columns)
+        .map(|c| column_len(t.tracks.get(c).unwrap_or(&empty), t.duration))
+        .collect()
+}
+
 /// `data` written from the model.
 fn data_value(t: &TimeTable, columns: usize, budget: &mut usize) -> Result<Value, Error> {
     let empty = Track::default();
     let track = |c: usize| t.tracks.get(c).unwrap_or(&empty);
-    let lens: Vec<usize> = (0..columns)
-        .map(|c| column_len(track(c), t.duration))
-        .collect();
+    let lens = column_lens(t);
     let total = lens.iter().fold(0usize, |a, &n| a.saturating_add(n));
     if total > *budget {
         return Err(Error::Unsupported(format!(

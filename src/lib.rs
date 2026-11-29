@@ -85,10 +85,13 @@ use std::fmt;
 mod cp932;
 pub mod ditis;
 pub mod json;
+pub mod loss;
 pub mod sts;
 pub mod tdts;
 pub mod tnz;
 pub mod xdts;
+
+pub use loss::{Loss, LossKind};
 
 // The README's examples are compiled and run with the tests, so that the page
 // people read on crates.io cannot drift away from the API it describes.
@@ -453,7 +456,8 @@ pub struct TimeTable {
 /// back only into the format they were read from; see [`Sheet::read_from`].
 pub type Extra = Vec<(String, json::Value)>;
 
-/// Which of the JSON formats a sheet was read from.
+/// A format this crate writes: which one a sheet was read from
+/// ([`Sheet::read_from`]), and which one [`Sheet::losses`] is asked about.
 ///
 /// STS and TNZ sheets are read with nothing this crate does not model kept
 /// beside them, so there is nothing to tie to a format and a sheet read from
@@ -468,6 +472,8 @@ pub enum Format {
     Tdts,
     /// DiTiS's own file.
     Ditis,
+    /// STS, which is written and never a sheet's `read_from`.
+    Sts,
 }
 
 /// One of the work slip's rows of names: who did a process, and in what
