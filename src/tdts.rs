@@ -60,24 +60,30 @@
 //! its camerawork note by passing through a converter.
 //!
 //! Cell data goes in field 0, exactly as in XDTS, and the dialogue and
-//! camerawork fields are written where the sheet has them. A converter whose
+//! camerawork fields are written where the sheet has them. The application
+//! has two cell columns: CLIP STUDIO PAINT's Ver.1.13.0 release notes say it
+//! gained a 動画欄 (CELL column) beside its ACTION column. A converter whose
 //! TDTS column ids this crate was checked against calls field 0 ACTION and
 //! field 4 CELL, and says the application shows field 4 in preference to
 //! field 0 where both have data. So a sheet is read from field 4 when that
 //! column has anything in it and from field 0 otherwise, and is written back
 //! to the column it came from; a new sheet goes in field 0, which is where
-//! the sheet in `tests/data/` has its cells. None of this is official, and
-//! `tests/data/` has nothing in field 4, so the tests for it are built by
-//! hand.
+//! the sheet in `tests/data/` has its cells. The column not read is kept
+//! whole in [`TimeTable::extra_fields`] and written back too: a sheet with
+//! cells in both is someone's ACTION column and someone's CELL column, and
+//! saving it again must not empty either. That the CELL column is field 4
+//! is not official, and `tests/data/` has nothing in field 4, so the tests
+//! for it are built by hand.
 //!
 //! The p1 extension's `options` and `subversion` are XDTS's, and nothing says
 //! the application behind TDTS knows those keys, so a cell's marks are left
 //! out here rather than written into a file that may be refused for having
 //! them.
 //!
-//! Fields 1, 2 and 4 and the work slip are written as the empty structure the
-//! application saves: this crate has nothing to put in them, and a file
-//! without them is not the format.
+//! Fields this crate has no model for — 1 and 2, and whichever cell column
+//! the cells are not in — go back as the file had them where the sheet was
+//! read from TDTS, and otherwise as the empty structure the application
+//! saves, as the work slip does: a file without them is not the format.
 
 use crate::json::{self, Value};
 use crate::xdts;
@@ -263,9 +269,19 @@ fn names_or(columns: &[String], default: &[&str]) -> Value {
     }
 }
 
-/// Headers for fields 0..=5. Fields 1, 2 and 4 are the application's
-/// defaults: this crate has no model for them.
-fn headers(t: &TimeTable) -> Value {
+/// Headers for fields 0..=5, and after them any other field's this sheet
+/// kept from the file it was read from.
+///
+/// Fields 1 and 2, and whichever cell column the cells are not in, are the
+/// application's defaults unless the file said something else about them:
+/// this crate has no model for them, and keeps what a file had in `kept`
+/// ([`TimeTable::extra_headers`]).
+fn headers(t: &TimeTable, kept: &[Value]) -> Value {
+    let kept_for = |id: u32| {
+        kept.iter()
+            .find(|h| h.get("fieldId").and_then(|f| f.as_index()) == Some(id))
+            .cloned()
+    };
     // The cell names belong to whichever of the two cell columns this sheet
     // keeps its cells in; the other one gets the empty header it has in a
     // sheet that does not use it.
@@ -277,26 +293,44 @@ fn headers(t: &TimeTable) -> Value {
             names_or(&[], default)
         }
     };
-    Value::Array(vec![
-        Value::obj()
-            .with("fieldId", 0u32)
-            .with("names", cells(0, &[])),
-        Value::obj()
-            .with("fieldId", 1u32)
-            .with("names", strings(&[""])),
-        Value::obj()
-            .with("fieldId", 2u32)
-            .with("names", strings(&[""])),
-        Value::obj()
-            .with("fieldId", 3u32)
-            .with("names", names_or(&t.dialogue.columns, &["S1", "S2"])),
-        Value::obj()
-            .with("fieldId", 4u32)
-            .with("names", cells(4, &defaults)),
-        Value::obj()
-            .with("fieldId", 5u32)
-            .with("names", names_or(&t.camera.columns, &["1", "2"])),
-    ])
+    let entry = |id: u32, names: Value| {
+        let modelled = id == t.cell_field || id == FIELD_DIALOG || id == FIELD_CAMERA;
+        match kept_for(id) {
+            Some(h) if !modelled => h,
+            _ => Value::obj().with("fieldId", id).with("names", names),
+        }
+    };
+    let mut out = vec![
+        entry(0, cells(0, &[])),
+        entry(1, strings(&[""])),
+        entry(2, strings(&[""])),
+        entry(3, names_or(&t.dialogue.columns, &["S1", "S2"])),
+        entry(4, cells(4, &defaults)),
+        entry(5, names_or(&t.camera.columns, &["1", "2"])),
+    ];
+    out.extend(
+        kept.iter()
+            .filter(|h| {
+                !h.get("fieldId")
+                    .and_then(|f| f.as_index())
+                    .is_some_and(|id| id <= 5)
+            })
+            .cloned(),
+    );
+    Value::Array(out)
+}
+
+/// The headers the writer writes for a sheet with nothing kept, which a
+/// header read from a file is compared against before it is kept.
+pub(crate) fn default_headers(cell_field: u32) -> Vec<Value> {
+    let t = TimeTable {
+        cell_field,
+        ..TimeTable::default()
+    };
+    match headers(&t, &[]) {
+        Value::Array(a) => a,
+        _ => Vec::new(),
+    }
 }
 
 fn time_table(t: &TimeTable, sheet: &Sheet, index: usize) -> Value {
@@ -323,6 +357,22 @@ fn time_table(t: &TimeTable, sheet: &Sheet, index: usize) -> Value {
             ),
         ));
     }
+    // The fields this crate does not read go back as the file had them —
+    // the ACTION column of a sheet whose cells were read from its CELL
+    // column among them — and every field in `fieldId` order, the order the
+    // headers are in.
+    let ours = sheet.read_from == Some(Format::Tdts);
+    let (kept_fields, kept_headers): (&[Value], &[Value]) = if ours {
+        (&t.extra_fields, &t.extra_headers)
+    } else {
+        (&[], &[])
+    };
+    fields.extend(kept_fields.iter().cloned());
+    fields.sort_by_key(|f| {
+        f.get("fieldId")
+            .and_then(|id| id.as_index())
+            .unwrap_or(u32::MAX)
+    });
     // Keys in the order a sheet saved by the application has them.
     let v = Value::obj()
         .with("color", t.color)
@@ -343,7 +393,7 @@ fn time_table(t: &TimeTable, sheet: &Sheet, index: usize) -> Value {
             },
         )
         .with("operatorName", sheet.operator.as_str())
-        .with("timeTableHeaders", headers(t));
+        .with("timeTableHeaders", headers(t, kept_headers));
     finish(v, sheet, &t.extra)
 }
 
@@ -474,6 +524,7 @@ pub fn from_str(text: &str) -> Result<Sheet, Error> {
     // then the shape XDTS has, with this format's keys.
     let Some(sheets) = v.get("timeSheets").and_then(|t| t.as_array()) else {
         let mut sheet = xdts::from_value_as(&v, Format::Tdts, &V5_KEYS)?;
+        sheet.tables.iter_mut().for_each(forget_default_headers);
         sheet.version = file_version;
         if let Some(h) = v.get("header") {
             read_header(&mut sheet, h);
@@ -505,9 +556,13 @@ pub fn from_str(text: &str) -> Result<Sheet, Error> {
             if sheet.operator.is_empty() {
                 sheet.operator = xdts::operator_of(latest);
             }
-            let read = |tt: &Value| xdts::time_table_from_value_with(tt, TABLE_KEYS);
-            let mut table = read(latest);
-            table.revisions = earlier.iter().map(read).collect();
+            let read = |tt: &Value| -> Result<TimeTable, Error> {
+                let mut t = xdts::time_table_from_value_with(tt, TABLE_KEYS, true)?;
+                forget_default_headers(&mut t);
+                Ok(t)
+            };
+            let mut table = read(latest)?;
+            table.revisions = earlier.iter().map(read).collect::<Result<_, _>>()?;
             table.sheet_extra = xdts::extra_of(ts, SHEET_KEYS);
             // An empty `free` is what the writer puts in every sheet anyway,
             // so it is nothing to keep, and keeping it would make a sheet read
@@ -519,6 +574,18 @@ pub fn from_str(text: &str) -> Result<Sheet, Error> {
         }
     }
     Ok(sheet)
+}
+
+/// Drop the kept headers that say only what the writer writes for that field
+/// anyway, as an empty `free` is dropped: a sheet read twice should be the
+/// sheet read once, and one with the application's usual headers should not
+/// carry them about as though they were its own.
+fn forget_default_headers(t: &mut TimeTable) {
+    let defaults = default_headers(t.cell_field);
+    t.extra_headers.retain(|h| !defaults.contains(h));
+    for r in &mut t.revisions {
+        forget_default_headers(r);
+    }
 }
 
 /// The parts of a sheet header XDTS does not have, and the keys in it this

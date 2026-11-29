@@ -237,7 +237,7 @@ fn frame_numbers(track: &Track, duration: usize, column: &str) -> Result<Vec<u16
     Ok(out)
 }
 
-fn drawing_number(v: &str) -> Option<u16> {
+pub(crate) fn drawing_number(v: &str) -> Option<u16> {
     if v.is_empty() || !v.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }

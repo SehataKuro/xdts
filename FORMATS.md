@@ -8,26 +8,35 @@
 - **第三者実装**：別の実装のソースコードや、その実装を実際に動かした結果に合わせたもの。公式の根拠ではない
 - **合成**：仕様や構造から手で作ったデータ。形の確認にはなるが、アプリケーションとの互換の証拠にはならない
 
-## 確認資料（2026-11-12）
+## 確認資料（2026-11-29）
 
 ### XDTS
 
-- 公式仕様 [XDTS File Format 2018-11-29](https://vd.clipstudio.net/clipcontent/paint/app/ToeiAnimation/XDTSFileFormat_ja.pdf)（version 5）と [2022-12-06](https://vd.clipstudio.net/clipcontent/paint/app/ToeiAnimation/XDTSFileFormat_ver10_ja.pdf)（version 5 / 10。英語版は同じディレクトリの `XDTSFileFormat_ver10_en.pdf`）
+- 公式仕様 [XDTS File Format 2018-11-29](https://vd.clipstudio.net/clipcontent/paint/app/ToeiAnimation/XDTSFileFormat_ja.pdf)（version 5、PDF の更新日 2018-11-27）と [2022-12-06](https://vd.clipstudio.net/clipcontent/paint/app/ToeiAnimation/XDTSFileFormat_ver10_ja.pdf)（version 5 / 10、PDF の更新日 2022-12-05。英語版は同じディレクトリの `XDTSFileFormat_ver10_en.pdf`）。公式のダウンロードページ [celsys.com/xdts](https://www.celsys.com/xdts/) が今も配っているのはこの 2022-12-06 版で、スキーマは `"version": {"enum": [5, 10]}`、`fieldId` は `[0, 3, 5]`。同じディレクトリの `XDTSFileFormat_ver11_ja.pdf` / `_en.pdf` / `_ver12_ja.pdf` は 404（2026-11-29 に確認）
+- CLIP STUDIO PAINT の[リリースノート](https://www.clipstudio.net/ja/dl/release_note/)
+  - Ver.1.8.4（2018-11）：XDTS の入出力に対応
+  - **Ver.1.13.0（2022-12-06、version 10 の仕様書と同じ日）**：XDTS の書き出しに 2D カメラ情報（「フレーム毎のXY座標、拡大率、回転角等」と範囲ラベル）を追加。1.12.11 以前で読むとカメラ情報は除かれる。同じ版で東映デジタルタイムシートに**動画欄（CELL欄）**が追加された。同じ版の修正に「開始フレームをまたいだクリップを持つトラックの開始フレームが空セルとして出力される」がある——**1.13.0 より前の CSP が書いた XDTS では、トラック先頭の × がこの不具合による可能性がある**
+  - XDTS の version を変えたという記述はどの版にもない
+- 東映アニメーション デジタルタイムシート for Windows [配布ページ](https://www.clipstudio.net/ja/dl/toeianimation/)（Ver.3.8.0）：カメラ情報の読み込みは Ver.2.45.0 以降。CSP からの読み込み時に小文字 `x` を空セルにする設定、中割記号を書き出さない設定がある
+- CSP から外部アプリを直接呼び出す連携の技術資料は**非公開**（celsys.com/xdts の問い合わせフォーム経由）。通常の書き出しと連携時の出力の違いは公開資料からは分からない
 - 公開 JSON Schema と非公式拡張 p1：[XDTS-uext](https://github.com/shun-iwasawa/XDTS-uext)
 - **実物**：CLIP STUDIO PAINT EX が書き出した制作シート1枚（version 5）。制作物なのでリポジトリには入れず、同じ形で中身を架空にした `tests/data/csp_v5.xdts` を基準にしている
-- OpenToonz の XDTS 入出力：`toonz/sources/toonz/xdtsio.cpp`（下の TNZ と同じコミット）
+- OpenToonz の XDTS 入出力：`toonz/sources/toonz/xdtsio.cpp`（下の TNZ と同じコミット）。書き出しは常に version 5（`Ver_2018_11_29`）。欄3・欄5は enum に定義があるだけで読み書きしない。p1 はコミット `2ab05f88`（2024-12-23）から
+- **version 11**：公開資料で 11 を書くのは [DiTiS](https://github.com/MisakiAkatsuki/ditis) の初期版だけ。初回コミット `295b38e`（2026-02-22）の `js/parsers.js` の `generateXdtsData` が `version: 11` を固定で書き、コミット `cef38d4`（2026-10-12）で直された。DiTiS の FORMATS.md は「既存DiTiSが書き出したversion 11」「DiTiS独自の11は5/10へ修正」と書いている。同じ初期版は TDTS にも `version: 11` を書いていた（同ファイルの `generateTdtsData`）。DiTiS 以外のアプリケーションが 11 を書くという資料は見つからなかった
 
 ### TDTS
 
 - 公開仕様・公開スキーマは**見つかっていない**
 - **実物**：東映アニメーション デジタルタイムシートが保存したシート1枚（version 10）。リポジトリには入れず、同じ形で中身を架空にした `tests/data/saved_v10.tdts` を基準にしている
-- **第三者実装**：DiTiS の [FORMATS.md](https://github.com/MisakiAkatsuki/ditis/blob/main/FORMATS.md)（2026-10-12）が参照する [remaping の lib_TDTS.js](https://github.com/kiyo-nekomataya/remaping/blob/master/www/nas/lib/lib_TDTS.js)。リビジョン履歴と欄4の扱いはこれによる。公式仕様ではない
+- 動画欄（CELL欄）の存在：上の CSP Ver.1.13.0 のリリースノート（公式）
+- **第三者実装**：DiTiS の [FORMATS.md](https://github.com/MisakiAkatsuki/ditis/blob/main/FORMATS.md) が参照する [remaping の lib_TDTS.js](https://github.com/kiyo-nekomataya/remaping/blob/master/www/nas/lib/lib_TDTS.js)。リビジョン履歴と、CELL 欄が欄4であることはこれによる。公式仕様ではない。DiTiS の FORMATS.md が TDTS の version に挙げる 11 は、DiTiS 初期版自身の出力と考えられる（上記）
 
 ### STS（シラヘイタイムシート）
 
 - 元のアプリケーション（ShiratakeSoftware）は配布サイトが閉鎖されている（[Internet Archive](https://web.archive.org/web/20150920054052/http://striping2nd.or.tv/sts/)）。仕様書は無い
 - **第三者実装**：[remaping](https://github.com/kiyo-nekomataya/remaping) の `www/nas/lib/lib_STS.js`（コミット 3633796、2025-08-22）。元のアプリが保存したファイルを読むための実装
 - **第三者実装（実行）**：[DiTiS](https://github.com/MisakiAkatsuki/ditis) の `js/parsers.js` の `generateStsBuffer` / `parseStsFile`（コミット 0405796、v2026.10.13.2）。いま `.sts` を書いている実装で、`tools/check-ditis.mjs` が実際に動かす
+- **別の書き手のファイル**：[AE_RemapTria](https://github.com/bryful/AE_RemapTria) のサンプル（コミット 20189a9、MIT）。Shift_JIS の列名と4桁の番号を持つ。元のアプリと AE_RemapTria のどちらが書いたかは記録が無い。`tests/data/remaptria_sjis.sts`
 
 ### DiTiS 独自形式（.ditis / .json）
 
@@ -36,17 +45,19 @@
 
 ### TNZ（OpenToonz / Tahoma2D のシーン）
 
-- 公開仕様は無い。形式を定めているのは OpenToonz のコード（[opentoonz](https://github.com/opentoonz/opentoonz) コミット a250456、2026-11-10）
+- 公開仕様は無い。形式を定めているのは OpenToonz のコード（[opentoonz](https://github.com/opentoonz/opentoonz) コミット 7ccd773e、2026-11-26。前回照合した a250456 から `xdtsio.cpp` と列・セルの保存コードに変更は無い）
   - 書き方：`toonz/sources/common/tstream/tstream.cpp`（`TOStream`）
-  - 列・セル・レベル：`toonzlib/txshlevelcolumn.cpp`、`txshmeshcolumn.cpp`、`txsheet.cpp`、`txshsimplelevel.cpp`、`txshchildlevel.cpp`、`tstageobjecttree.cpp`、各列の `PERSIST_IDENTIFIER`
-  - 解釈：`toonz/sources/toonz/xdtsio.cpp`（OpenToonz 自身の XDTS 書き出し）
+  - 列・セル・レベル：`toonzlib/txshlevelcolumn.cpp`、`txshmeshcolumn.cpp`、`txshsoundcolumn.cpp`、`txsheet.cpp`、`txshsimplelevel.cpp`、`txshchildlevel.cpp`、`tstageobjecttree.cpp`、各列の `PERSIST_IDENTIFIER`
+  - 解釈：`toonz/sources/toonz/xdtsio.cpp`（OpenToonz 自身の XDTS 書き出し）。列は `getFirstFreeColumnIndex`（何かを持つ最後の列）まで。サウンド列は `TXshCellColumn` の派生で、空のラベルの列になる（`XdtsTimeTableFieldItem::build`）
+  - FPS は `<properties><outputs><output name="main"><fps>`、出力範囲は同じ場所の `<range>`（`sceneproperties.cpp`）。カメラは `<pegbar id="Camera1">` の `TDoubleParam`（`tstageobject.cpp`）
+- [Tahoma2D](https://github.com/tahoma2d/tahoma2d)（コミット 0ca33cb8、2026-10-17）：`xdtsio.cpp` は OpenToonz の 2024-02-02 の状態で p1 を持たない。セルマークの既定が違う（○ 0、● 1）。暗黙のホールド（環境設定 `EnableImplicitHold`、シーンには保存されない）、ストップフレーム（セル `x`、`TFrameId::STOP_FRAME`）、ループ（`<loops>`）、フォルダ列・ペグバー列を持つ
 - **実物**：OpenToonz の公式サンプルシーン [opentoonz_sample](https://github.com/opentoonz/opentoonz_sample)（コミット ff0c39d、OpenToonz 1.2.0 で保存）の `dwanko_run.tnz`、`cleanup.tnz`、`tga_paint.tnz`。ライセンスが CC BY-NC 4.0 なので**リポジトリには入れていない**
 
 ## 読み込み・保存
 
 | 形式 | 読み込み | 保存 | 書き出しの基準 |
 |---|---|---|---|
-| XDTS | version 5 / 10。知らない version（実在する 11 など）も拒否しない | 5。カメラ位置があれば 10。p1 の印があれば `subversion: "p1"` | `csp_v5.xdts`（実物とバイト一致） |
+| XDTS | version 5 / 10。知らない version も拒否しない。11 は DiTiS 初期版の意味で読む | 5。カメラ位置があれば 10。p1 の印があれば `subversion: "p1"` | `csp_v5.xdts`（実物とバイト一致） |
 | TDTS | version 5（直下の `timeTables`）、7 以降（`timeSheets`） | 読んだ version（7 以上）。それ以外は 10 | `saved_v10.tdts`（実物とバイト一致） |
 | STS | 列数1バイト、コマ数・セルは u16。列名は UTF-8、それ以外は Shift_JIS（CP932） | u16・UTF-8。DiTiS が書くファイルとバイト一致 | DiTiS の `generateStsBuffer` |
 | DiTiS | `version` / `sheets`。古い `{id, name}` と `data` を ID で引く形も | 新規シートは DiTiS と同じキー・順序・インデント2 | DiTiS の `buildDitisJson` |
@@ -55,12 +66,13 @@
 ### 共通の規則
 
 - シートは**変化点の列**として持つ。コマとトラック番号は0始まり。値は次の変化点まで続く
-- セルの値は**書かれた文字列のまま**持つ。`a0001`、`001`、`BG12` を数値に直さない（例外は TNZ のフレーム番号の桁埋めと STS の数値で、どちらもその形式の書き方による）
+- セルの値は**書かれた文字列のまま**持つ。`a0001`、`001`、`BG12` を数値に直さない（例外は TNZ のフレーム番号の桁埋め、STS の数値、XDTS version 11 の DiTiS の記号で、どれもその形式・その書き手の書き方による）
 - 記号は `SYMBOL_NULL_CELL`（×）、`SYMBOL_TICK_1`（○）、`SYMBOL_TICK_2`（●）、`SYMBOL_HYPHEN`（前の指示の継続）
-- **書けないものは別の値に置き換えない**。置き場所のない値は、その形式に書かない（XDTS の `episode`・`direction`、DiTiS の台詞・カメラ欄、STS の記号など。README の各節を参照）か、`Error::Unsupported` で断る（STS の `a0001` など）
-- 知らないキーは捨てずに `Extra` に保ち、**読んだ形式にだけ**書き戻す（`Sheet::read_from`）。対象は XDTS・TDTS・DiTiS。DiTiS のシートでは、バイト単位で戻すためにモデルが持つキーも含めた全キーを順に保つ
+- **書けないものは別の値に置き換えない**。置き場所のない値は、その形式に書かない（XDTS の `episode`・`direction`、DiTiS の台詞・カメラ欄、STS の記号など）か、`Error::Unsupported` で断る（STS の `a0001` など）。どちらになるかは書く前に `Sheet::losses` で分かる
+- 知らないキーと読まない欄は捨てずに保ち、**読んだ形式にだけ**書き戻す（`Sheet::read_from`、`Extra`、`TimeTable::extra_fields`）。対象は XDTS・TDTS・DiTiS。DiTiS のシートでは、バイト単位で戻すためにモデルが持つキーも含めた全キーを順に保つ
 - 公開仕様に FPS は無い。FPS を持つのは DiTiS だけで、これは DiTiS のキーとして保つ
 - 形式の判別は**中身の先頭**で行い、拡張子は見ない（`from_bytes` / `from_str`）
+- 長さとコマ番号は `MAX_FRAMES`（100万）まで、DiTiS の書き出しは `ditis::MAX_CELLS`（1,000万値）まで。どちらもこのクレートの上限で、形式の上限ではない
 
 ## 検証と限界
 
@@ -68,7 +80,7 @@
 
 | コマンド | 何を確かめるか |
 |---|---|
-| `cargo test` | `tests/formats.rs`（XDTS・TDTS：往復、実物とのバイト一致、キー構成、リビジョン、p1、知らないキー）、`tests/sts_tnz.rs`（STS：DiTiS 形・remaping 形の読み込み、往復、書けない値の拒否。TNZ：OpenToonz の書き出しと同じ解釈）、`tests/ditis.rs`（DiTiS が書いたファイルの往復・読み込み）、各モジュール内のテスト、README のコード例 |
+| `cargo test` | `tests/formats.rs`（XDTS・TDTS：往復、実物とのバイト一致、キー構成、リビジョン、p1、知らないキー・欄、version 11）、`tests/p1.rs`（印と絵の番号の組）、`tests/losses.rs`（変換で失われるものの一覧と、それが書き出しの失敗と一致すること）、`tests/robustness.rs`（壊れた・巨大な・深いファイル）、`tests/sts_tnz.rs`（STS：DiTiS 形・remaping 形・AE_RemapTria のファイル、書けない値の拒否。TNZ：OpenToonz の書き出しと同じ解釈）、`tests/ditis.rs`（DiTiS が書いたファイルの往復・読み込み）、各モジュール内のテスト、README のコード例 |
 | `cargo test --test json_oracle` | 同梱の JSON 読み書きを `serde_json`（テスト時だけの依存）と数千の文書で突き合わせる |
 | `node tools/check-ditis.mjs /path/to/ditis` | DiTiS のチェックアウトから関数を取り出して Node で動かし、STS と DiTiS 独自形式をこのクレート（`cargo run --example convert`）と突き合わせる。8項目。下を参照 |
 | CI（`.github/workflows/ci.yml`） | fmt・clippy・doc を警告なしで、`cargo test` を Linux と Windows で（fixture の改行がバイト単位で届くか）、`rust-version`（1.85）でのビルド |
@@ -84,23 +96,64 @@
 7. このクレートが XDTS から書いた `.ditis` を DiTiS が開くと、DiTiS が同じ XDTS を取り込んだときと同じセルになる
 8. このクレートが TNZ から書いた `.ditis` を DiTiS が開ける
 
-TNZ は `cargo run --example convert -- scene.tnz out.xdts` で手元のシーンを確かめられます。公式サンプル3本は、列の数・列名・各列の変化点が `xdtsio.cpp` の解釈どおりになることを確認しました（`dwanko_run.tnz` はエフェクト列が空の列として残ることも含めて）。
+TNZ は `cargo run --example convert -- scene.tnz out.xdts` で手元のシーンを確かめられます。公式サンプル3本は、列の数・列名・各列の変化点が `xdtsio.cpp` の解釈どおりになることを確認しました（`dwanko_run.tnz` はエフェクト列が空の列として残ることも含めて）。サウンド列の扱いを直した後も、3本の読み出しは変わっていません（3本ともサウンド列を持たないため、その修正の裏付けにはなりません）。
 
 ### 形式ごとの確かさ
 
 | 形式 | 実物 | 第三者実装 | 合成 |
 |---|---|---|---|
-| XDTS | CLIP STUDIO PAINT EX の書き出し（v5）とバイト一致 | OpenToonz の `xdtsio.cpp`（p1） | `synthetic_v5.xdts`（読み込みのみ） |
-| TDTS | 東映 DTS の保存シート（v10）とバイト一致 | remaping / DiTiS（リビジョン、欄4） | `synthetic_v7.tdts`（読み込みのみ）、手で組んだ欄4 |
-| STS | — | DiTiS を実行（バイト一致）、remaping を読解 | remaping 形（u16・Shift_JIS）のファイル |
+| XDTS | CLIP STUDIO PAINT EX の書き出し（v5）とバイト一致 | OpenToonz の `xdtsio.cpp`（p1）、DiTiS 初期版の `generateXdtsData`（v11、読解） | `synthetic_v5.xdts`（読み込みのみ）、v11 の文書（テスト内で組み立て） |
+| TDTS | 東映 DTS の保存シート（v10）とバイト一致 | remaping / DiTiS（リビジョン、欄4） | `synthetic_v7.tdts`（読み込みのみ）、手で組んだ欄4と両方のセル欄 |
+| STS | AE_RemapTria のサンプル（書き手は不明） | DiTiS を実行（バイト一致）、remaping を読解 | remaping 形（u16・Shift_JIS）のファイル |
 | DiTiS | DiTiS のコードを実行（新規シート・取り込んだシートともバイト一致） | — | 古い `{id, name}` 形のファイル |
 | TNZ | 公式サンプル3本（OpenToonz 1.2.0、リポジトリ外） | OpenToonz のソースを読解 | `synthetic.tnz` |
 
+公開されているリポジトリでも実物のサンプルを探しました（2026-11-29）。CSP が書いたと見られる version 5 の XDTS（[Ptheusr/Leveling](https://github.com/Ptheusr/Leveling) の `slime cỏ.xdts`、AGPL-3.0 のため取り込まず）と、OpenToonz 系の出力と見られる最小の XDTS（[opentoonz/ppm](https://github.com/opentoonz/ppm) の `c0001_LO_ts.xdts`）はこのクレートで読めて、XDTS で往復することを確認しました（リポジトリには入れていません）。**version 10・11、p1、台詞欄・カメラ欄、TDTS の複数シート・リビジョン・欄4・作業伝票を持つ実物は見つかりませんでした。**
+
 ### 限界
 
-- **TDTS**：仕様書が無く、実物は1枚（1シート1リビジョン、欄0にセル）です。リビジョン履歴と欄4の扱いは第三者の記述と手で組んだファイルだけに基づいていて、完全な準拠とは言えません
-- **XDTS**：実物との照合は CLIP STUDIO PAINT EX の version 5 です。アプリケーションが書いた version 10 のファイルは `tests/data/` にありません
-- **STS**：元のアプリケーションも、それが書いたファイルも手元に無く、元のアプリとの互換は remaping の実装を読んだことだけが根拠です。Shift_JIS は CP932 として読み、変換表は Python の `cp932` コーデックから生成したものです（`python3 tools/gen-cp932.py` で再生成して一致を確かめられます）。256 コマ以上のシートは DiTiS では開けません
+- **TDTS**：仕様書が無く、実物は1枚（1シート1リビジョン、欄0にセル）です。リビジョン履歴と欄4の扱いは第三者の記述と手で組んだファイルだけに基づいていて、完全な準拠とは言えません。読む欄の中のフレームや `data` にある知らないキーは保ちません
+- **XDTS**：実物との照合は CLIP STUDIO PAINT EX の version 5 です。アプリケーションが書いた version 10 のファイルは `tests/data/` にありません。version 11 の読み方は DiTiS 初期版のソースを読んだもので、そのコードが書いたファイルとはまだ突き合わせていません
+- **STS**：元のアプリケーションも、それが書いたと確かなファイルも手元に無く、元のアプリとの互換は remaping の実装を読んだことだけが根拠です。Shift_JIS は CP932 として読み、変換表は Python の `cp932` コーデックから生成したものです（`python3 tools/gen-cp932.py` で再生成して一致を確かめられます）。書き出す列名は UTF-8 なので、日本語の列名は元のアプリでは化けるはずです。256 コマ以上のシートは DiTiS では開けません
 - **DiTiS**：動かしたのは DiTiS の関数で、アプリそのもの（Tauri の画面やファイル I/O）ではありません。バイト単位の往復は、DiTiS の新規シートと XDTS から取り込んだシートの2つの形で確かめています。セルを変えた後の `data` はモデルから書き直すので、空のコマの `×` と `""` の区別はそこで失われます（DiTiS にとっては同じ）。台詞・カメラ欄と p1 の印は書きません
-- **TNZ**：OpenToonz を動かして書き出した XDTS との突き合わせはしていません。根拠はソースの読解と、OpenToonz 1.2.0 で保存されたサンプル3本です。新しい版や Tahoma2D に固有の保存内容（暗黙のホールド、ストップフレームなど）は確かめていません。セルマークは書き出しダイアログの既定の対応（`CellMarks::default()`）で読みますが、シートごとにマーク一覧を変えている場合は呼び出し側が対応を指定する必要があります。台詞列の並べ方は架空のサンプル1つに倣ったもので、CLIP STUDIO PAINT などで台詞として表示されるかは確かめていません。サブ Xsheet の中身と FPS は読みません。書き出しはしません
-- **テストデータ**：`tests/data/` の基準ファイルは、実物の形を写して中身を架空にしたものか、アプリケーションのコードに書かせたものです。制作シートそのものは入れていません。それぞれの出どころは NOTICE にあります
+- **TNZ**：OpenToonz を動かして書き出した XDTS との突き合わせはしていません。根拠はソースの読解と、OpenToonz 1.2.0 で保存されたサンプル3本です。Tahoma2D に固有の保存内容（暗黙のホールド、ストップフレーム、ループ）は解釈しません。セルマークは書き出しダイアログの既定の対応（`CellMarks::default()`）で読みますが、シートごとにマーク一覧を変えている場合は呼び出し側が対応を指定する必要があります。台詞列の並べ方は架空のサンプル1つに倣ったもので、CLIP STUDIO PAINT などで台詞として表示されるかは確かめていません。サブ Xsheet の中身、FPS、カメラは読みません。書き出しはしません
+- **テストデータ**：`tests/data/` の基準ファイルは、実物の形を写して中身を架空にしたものか、アプリケーションのコードに書かせたものか、ライセンスが取り込みを許す公開サンプルです。制作シートそのものは入れていません。それぞれの出どころは NOTICE にあります
+
+## 他のアプリケーションの対応（2026-11-29）
+
+「公開」はその製品の公式ドキュメント・リリースノート・ソースコードに書かれていること、「検証」はこのクレートで実際のファイルを確かめたこと、「—」は資料が見つからないことです。セルシスの公式ページが挙げる対応アプリは CLIP STUDIO PAINT、東映アニメーション デジタルタイムシート、XDTS Viewer（1.3以降）の3つです。
+
+| アプリケーション | 読込 | 書出 | version | 台詞欄 | カメラ欄 | p1 | 中割記号 | 根拠 |
+|---|---|---|---|---|---|---|---|---|
+| CLIP STUDIO PAINT EX | ○（1.8.4〜） | ○（1.8.4〜） | 5、カメラ情報があれば 10（1.13.0〜） | — | ○（1.13.0〜、範囲ラベルも） | — | — | 公開（リリースノート）。v5 の書き出しは検証 |
+| 東映 デジタルタイムシート（Windows） | ○ | ○ | — | SOUND 欄（最大8列） | CAMERA 欄（最大8列、カメラ情報は 2.45.0〜） | — | 書き出さない設定あり | 公開（配布ページ）。TDTS の保存は検証 |
+| OpenToonz | ○ | ○ | 5 のみ | ×（読み書きしない） | ×（同左） | ○（2024-12〜） | ○● を読み書き、HYPHEN は読み込みのみ | 公開（ソース） |
+| Tahoma2D | ○ | ○ | 5 のみ | × | × | ×（2024-02 の取り込みまで） | ○● を読み書き（マークの既定が違う） | 公開（ソース） |
+| TVPaint Animation | ○（12.1.0〜） | ○（12.1.0〜。Action 列か Cell 列を選ぶ） | — | —（Dialogue 列はあるが XDTS への出力の記述は無い） | カメラの Movement Type キーを出力 | — | Roles（未完・完了の中割、Breakdown）の区別を持つ。XDTS でどう書くかは不明 | 公開（[ドキュメント](https://doc.tvpaint.com/docs/timesheet/timesheet-import-export)）。Loop・Ping-Pong は普通のコマとして、カメラレイヤーの Pre/Post-Behavior は保存されない |
+| DiTiS | ○ | ○ | 5 / 10（初期版は 11） | — | — | × | ○● | 公開（ソース）。実行して検証 |
+| AE: TimeSheetReader | ○ | × | — | 欄3を表示 | 欄5を表示 | — | ○● で原画トラックを判定 | 公開（ソース） |
+| AE: xsImport | ○ | × | — | ×（欄0のみ） | × | — | — | 公開（ソース） |
+| Krita: KritaToXDTS | × | ○ | — | ×（欄0のみ） | × | — | — | 公開（ソース） |
+
+TVPaint のファイルの実物は見つかっていません。XDTS への出力でどの記号・どのキーを使うかは、実物で確かめる必要があります（下のチェックリスト）。
+
+## 手動検証のチェックリスト
+
+このクレートからは動かせないアプリケーションでの確認です。作ったファイルは中身を架空にしたうえで渡してもらえれば、形を写した基準ファイルにします（制作シートそのものは入れません）。
+
+1. **CLIP STUDIO PAINT EX（1.13.0 以降）で version 10**：2D カメラフォルダーに位置・拡大率・回転のキーを2つ以上と範囲ラベルを付け、セルのトラックを2本（途中に空セル、中割ラベル付きのコマ）作って「タイムシート情報」を書き出す。確かめること：`version`、カメラワーク欄の `values` の並びと単位、範囲ラベルの書き方、中割ラベルが何になるか、キーの順序
+2. **CLIP STUDIO PAINT EX で台詞**：台詞を入れたシートを書き出し、欄3が出るか、どの形か
+3. **東映デジタルタイムシート**：ACTION 欄と CELL 欄の両方にセルを入れて保存（TDTS）。欄4であることと、両方の欄があるときの保存の形。シートを2回保存してリビジョンが `timeTables` に並ぶか。作業伝票に担当者と枚数を入れたもの。同じシートを XDTS で書き出したもの
+4. **OpenToonz**：サウンド列を2つのセル列の間に置いたシーンを保存し、XDTS に書き出す（両方のファイル）。サウンド列が空の列になることの実物での確認。原画・中割参考のセルマークを付けた列も入れて p1 の出力を確認
+5. **Tahoma2D**：暗黙のホールドを有効にしてストップフレームを入れたシーンと、その XDTS 書き出し
+6. **TVPaint Animation（12.1 以降）**：2〜3レイヤー・24コマ程度、途中に空の画像（X）、Roles（原画、未完の中割、完了した中割、Breakdown）、カメラレイヤーに位置・ズーム・回転のキーと Movement Type のキー、Dialogue 列に台詞1つ。同じ内容を Action 列と Cell 列でそれぞれ書き出す（2ファイル）
+7. **DiTiS 初期版（`295b38e`）の version 11**：その版をチェックアウトして XDTS を書き出したもの。テストで組み立てている文書と同じ形かを確かめる
+
+## 今後の開発項目
+
+- 上のチェックリストで得たファイルからの基準ファイルとテスト（特に XDTS version 10 のカメラワーク欄と TVPaint）
+- TNZ の FPS：`<output name="main"><fps>` から読めるが、共通モデルに置き場所が無い。DiTiS の `fps` と合わせて、モデルに持たせるかを決める
+- Tahoma2D の暗黙のホールド・ストップフレーム・ループの解釈（実物のシーンを得てから）
+- **CLI**：`examples/convert` は変換と失われるものの表示まで。形式の判別・内容の表示・比較・JSON での出力を持つ CLI を作るなら、コアの依存ゼロを保つため別クレートにする
+- **他の言語から**：Python（PyO3 / maturin）、ブラウザ（wasm-bindgen）はどちらも別クレートにすれば依存ゼロを崩さずに作れる。入出力は「バイト列 → シート（JSON で表現）」「シート → バイト列」「シート → 失われるものの一覧」の3つで足りる。必要になった時点で作る
+- **他の形式**：remaping の XPS は remaping 自身の実装と実物のサンプル（remaping の `www/nas/lib/test/*.xps`、版 0.5a と 0.9y）があり、次の候補。CSV はソフトウェアごとに方言が違い（CSP のタイムシート CSV、TVPaint など）、実物ごとに確かめる必要がある

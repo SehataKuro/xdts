@@ -72,6 +72,20 @@ tests/data/ditis_new.ditis, tests/data/ditis_imported.ditis
 
 ---
 
+tests/data/remaptria_sjis.sts
+
+  An STS sheet from AE_RemapTria's sample data
+  (AE_RemapTria/sampleCode/sampleData/newTimesheet1.sts, commit 20189a9),
+  copied unchanged. Which program wrote it — AE_RemapTria, which has its own
+  STS writer, or the original application — is not recorded. Its column
+  names are Shift_JIS and its cells are invented test values.
+
+  Copyright (c) 2019 bryful
+  https://github.com/bryful/AE_RemapTria
+  Licensed under the MIT License.
+
+---
+
 src/cp932.rs
 
   The CP932 (Shift_JIS as Japanese Windows has it) to Unicode table,
