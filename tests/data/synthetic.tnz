@@ -157,9 +157,7 @@
 
       </levelColumn>
       <soundColumn id='10'>
-        <status>
-          0 
-        </status>
+        0.4 0 
         </soundColumn>
       <zeraryFxColumn id='11'>
         <status>

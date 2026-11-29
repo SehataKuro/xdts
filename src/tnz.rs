@@ -8,9 +8,14 @@
 //! (`toonz/sources/toonz/xdtsio.cpp`), so that a sheet from here is the
 //! sheet OpenToonz would have written for the same scene:
 //!
-//! * The columns are the top xsheet's, in order. A sound column has no
-//!   cells and takes no place; every other column does, and one with nothing
-//!   exposed is a column with an empty name.
+//! * The columns are the top xsheet's, in order, up to the last one that
+//!   holds anything, as the export's `getFirstFreeColumnIndex` counts them.
+//!   Every column takes its place, and one with no drawing exposed — a sound
+//!   column, a palette, an effect, a dialogue column, or an empty one — is a
+//!   column with an empty name. (A sound column is a cell column to
+//!   OpenToonz, `TXshSoundColumn` deriving from `TXshCellColumn`, and the
+//!   export gives it its empty place; this reader once left it out, which
+//!   moved every column after it one to the left.)
 //! * A column is named after the **level** it exposes first, not after the
 //!   column's own name, and only drawings of that level are written: a cell
 //!   of another level in the same column is written as empty. A column that
@@ -150,9 +155,10 @@ pub fn from_str_with(text: &str, marks: &CellMarks) -> Result<Sheet, Error> {
     let mut dialogue = Field::default();
     let mut last_row = 0usize;
     let all = xsheet.child("columns").map(|c| c.elements());
+    let mut last_used = 0;
     for (index, column) in all.into_iter().flatten().enumerate() {
-        if column.tag == "soundColumn" {
-            continue;
+        if holds_anything(column) {
+            last_used = index + 1;
         }
         let cells = match column.tag.as_str() {
             "levelColumn" | "meshColumn" => read_cells(column)?,
@@ -183,10 +189,10 @@ pub fn from_str_with(text: &str, marks: &CellMarks) -> Result<Sheet, Error> {
         columns.push(name);
         tracks.push(track);
     }
-    while columns.last().is_some_and(String::is_empty) {
-        columns.pop();
-        tracks.pop();
-    }
+    // As far as the last column with anything in it, which in a scene
+    // OpenToonz saved is the last column in the file: it saves no others.
+    columns.truncate(last_used);
+    tracks.truncate(last_used);
 
     let duration = output_range_end(&root)
         .or_else(|| root.attr("framecount").and_then(|n| n.parse().ok()))
@@ -252,6 +258,31 @@ fn column_names(xsheet: &Element) -> HashMap<usize, String> {
         }
     }
     out
+}
+
+/// Whether a column is one OpenToonz counts as holding something
+/// (`TXshColumn::isEmpty` is false): a sound column with a sound in it, a
+/// column of any other kind with a cell, and a column of a kind this reader
+/// does not know, which it would rather keep a place for than drop.
+fn holds_anything(column: &Element) -> bool {
+    match column.tag.as_str() {
+        // `volume count levels…` since 1.17 (`TXshSoundColumn::saveData`):
+        // a count of none is no sound. Before that the column was one sound
+        // file, its path first, and never empty.
+        "soundColumn" => {
+            let mut t = column.texts();
+            match (t.next().map(str::parse::<f64>), t.next()) {
+                (Some(Ok(_)), Some(n)) => n.parse::<i64>().map_or(true, |n| n > 0),
+                _ => true,
+            }
+        }
+        "levelColumn" | "meshColumn" | "soundTextColumn" | "paletteColumn" | "zeraryFxColumn" => {
+            column
+                .child("cells")
+                .is_some_and(|c| c.elements().any(|e| e.tag == "cell"))
+        }
+        _ => true,
+    }
 }
 
 /// A column's cell marks: row, and the mark's number.

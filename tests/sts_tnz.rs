@@ -161,10 +161,12 @@ fn a_scene_reads_as_opentoonz_exports_it() {
     // twelve.
     assert_eq!(t.duration, 10);
 
-    // Named after the level each column shows first, not the column; the
-    // sound column takes no place, the effect column an empty one, and the
-    // empty column at the end none.
-    assert_eq!(t.columns, ["A", "BG 01", "", "Sub1"]);
+    // Named after the level each column shows first, not the column. The
+    // sound column, the effect column, the empty column and the dialogue
+    // column each take an empty place, as OpenToonz's export gives them:
+    // a sound column is a cell column there, and the columns run to the last
+    // one holding anything, which is the dialogue.
+    assert_eq!(t.columns, ["A", "BG 01", "", "", "Sub1", "", ""]);
 
     // Padding gone, increments expanded, a letter kept, a gap closed with ×,
     // and × on the frame after the last cell. The cell marks are the export
@@ -199,7 +201,7 @@ fn a_scene_reads_as_opentoonz_exports_it() {
     // A column starting late opens with ×, and a cell of another level in it
     // is written as empty.
     assert_eq!(
-        values(&t.tracks[3]),
+        values(&t.tracks[4]),
         [
             (0, NULL_CELL),
             (2, "1"),
@@ -262,4 +264,40 @@ fn what_is_not_a_scene_is_an_error() {
     assert!(tnz::from_str("<tnz framecount='4'></tnz>").is_err());
     assert!(tnz::from_str("<tnz><xsheet></tnz>").is_err());
     assert!(xdts::from_bytes(b"\xff\xfe not anything").is_err());
+}
+
+/// A sound column between two drawing columns. OpenToonz's export gives it
+/// an empty place, so the drawing column after it is the third column and
+/// not the second; reading it any other way moves every column after a
+/// sound one to the left. At the end, a column holding nothing is no
+/// column, as OpenToonz never saves one, while a sound there is still one.
+#[test]
+fn a_sound_column_keeps_its_place() {
+    let scene = |tail: &str| {
+        format!(
+            r#"<tnz framecount="4" version="71.0">
+  <levelSet><levels><level id='1'>A <path>"A.tlv"</path></level><level id='2'>B <path>"B.tlv"</path></level></levels></levelSet>
+  <xsheet><columns>
+    <levelColumn id='3'><cells><cell>0 2 <level id='1'/>1 1</cell></cells></levelColumn>
+    <soundColumn id='4'>0.4 1 <soundLevel id='5'>voice <path>"v.wav"</path></soundLevel> 0 </soundColumn>
+    <levelColumn id='6'><cells><cell>0 2 <level id='2'/>1 1</cell></cells></levelColumn>
+    {tail}
+  </columns></xsheet>
+</tnz>"#
+        )
+    };
+    let s = tnz::from_str(&scene("")).unwrap();
+    assert_eq!(table(&s).columns, ["A", "", "B"]);
+    assert_eq!(
+        values(&table(&s).tracks[2]),
+        [(0, "1"), (1, "2"), (2, NULL_CELL)]
+    );
+
+    let empty_at_end = "<levelColumn id='7'><status>0 </status></levelColumn><soundColumn id='8'>0.4 0 </soundColumn>";
+    let s = tnz::from_str(&scene(empty_at_end)).unwrap();
+    assert_eq!(table(&s).columns, ["A", "", "B"]);
+
+    let sound_at_end = "<soundColumn id='7'>0.4 1 <soundLevel id='5'/> 0 </soundColumn>";
+    let s = tnz::from_str(&scene(sound_at_end)).unwrap();
+    assert_eq!(table(&s).columns, ["A", "", "B", ""]);
 }
