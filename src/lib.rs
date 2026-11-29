@@ -105,6 +105,18 @@ pub const TICK_2: &str = "SYMBOL_TICK_2";
 /// Continue the previous instruction. Valid in every field.
 pub const HYPHEN: &str = "SYMBOL_HYPHEN";
 
+/// The longest sheet any reader here accepts, in frames: a million, which is
+/// over eleven hours at 24 frames a second.
+///
+/// No format sets a limit — XDTS's schema asks for at least one frame and
+/// says nothing of a most — so this is this crate's, like the 128 levels of
+/// JSON nesting it reads. It is there because a file of a few hundred bytes
+/// can say it is four billion frames long, and a reader or writer that does
+/// anything once a frame (an OpenToonz run of cells, DiTiS's value on every
+/// frame) would then try to hold all of them. A file past it is an
+/// [`Error::Parse`] naming the number, not a sheet cut short.
+pub const MAX_FRAMES: usize = 1_000_000;
+
 /// Cell numbers and the symbols above.
 pub const FIELD_CELL: u32 = 0;
 /// Dialogue: a speaker and a line.
@@ -113,11 +125,14 @@ pub const FIELD_DIALOG: u32 = 3;
 pub const FIELD_CAMERA: u32 = 5;
 /// TDTS's other cell column.
 ///
-/// A converter whose column ids this crate was checked against calls field 0
-/// ACTION and this one CELL, and says the application shows this one where it
-/// has data and field 0 otherwise. None of that is official, and XDTS has no
-/// such field at all — its `fieldId` is 0, 3 or 5 — so this is read and
-/// written only in TDTS. See [`TimeTable::cell_field`].
+/// CLIP STUDIO PAINT's Ver.1.13.0 release notes say the Windows application
+/// gained a 動画欄 (CELL column) beside its ACTION column. A converter whose
+/// column ids this crate was checked against calls field 0 ACTION and this
+/// one CELL, and says the application shows this one where it has data and
+/// field 0 otherwise; that it is field 4 is that converter's word, not an
+/// official one. XDTS has no such field at all — its `fieldId` is 0, 3 or 5
+/// — so this is read and written only in TDTS. See
+/// [`TimeTable::cell_field`].
 pub const FIELD_CELL_ALT: u32 = 4;
 
 /// 原画 — this drawing is a key, and its number is circled.
@@ -387,6 +402,21 @@ pub struct TimeTable {
     /// Keys in the TDTS `timeSheets[]` entry this sheet was read from, beside
     /// its header and its time tables: `free` is one.
     pub sheet_extra: Extra,
+    /// The `fields[]` entries this crate does not read, whole, as the file
+    /// had them: a `fieldId` it has no model for (TDTS's 1 and 2, say), and
+    /// in TDTS the cell column it did not read the cells from.
+    ///
+    /// A TDTS sheet with cells in both of its cell columns shows field 4 and
+    /// is read from it; field 0 is still the sheet's ACTION column, and is
+    /// kept here so that saving the file again does not empty it. Like
+    /// [`TimeTable::extra`], these go back only into the format they were
+    /// read from.
+    pub extra_fields: Vec<json::Value>,
+    /// The `timeTableHeaders[]` entries for the fields in
+    /// [`TimeTable::extra_fields`] and any other field this crate does not
+    /// model, whole. A TDTS header that says only what the writer would write
+    /// anyway is not kept.
+    pub extra_headers: Vec<json::Value>,
     /// The earlier revisions of this sheet, oldest first.
     ///
     /// TDTS keeps the history of a sheet beside it: the `timeTables` of one

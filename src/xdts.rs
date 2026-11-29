@@ -375,6 +375,12 @@ fn time_table(t: &TimeTable, sheet: &Sheet) -> Value {
         ));
         headers.push(header_entry(id, names(&f.columns)));
     }
+    // Fields this crate does not read go back as the file had them, after the
+    // ones it writes, as the keys it does not know do.
+    if sheet.read_from == Some(Format::Xdts) {
+        fields.extend(t.extra_fields.iter().cloned());
+        headers.extend(t.extra_headers.iter().cloned());
+    }
     let mut v = Value::obj()
         .with("name", t.name.as_str())
         // The schema asks for at least one frame.
@@ -484,7 +490,7 @@ type Column = Vec<(usize, Vec<String>, Vec<String>, u32)>;
 ///
 /// `trackNo` is what orders the columns, not the order the array has them in,
 /// because that is what the column names are indexed by.
-fn tracks_of(tt: &Value, id: u32) -> (Vec<Column>, usize) {
+fn tracks_of(tt: &Value, id: u32) -> Result<(Vec<Column>, usize), Error> {
     let mut decoded: Vec<(usize, Column)> = Vec::new();
     let mut max_frame = 0;
     for field in tt.get("fields").and_then(|f| f.as_array()).unwrap_or(&[]) {
@@ -508,6 +514,9 @@ fn tracks_of(tt: &Value, id: u32) -> (Vec<Column>, usize) {
                     continue;
                 };
                 let f = f as usize;
+                if f > crate::MAX_FRAMES {
+                    return Err(too_long("frame", f));
+                }
                 let data = fr
                     .get("data")
                     .and_then(|d| d.as_array())
@@ -534,11 +543,11 @@ fn tracks_of(tt: &Value, id: u32) -> (Vec<Column>, usize) {
         }
     }
     decoded.sort_by_key(|d| d.0);
-    (decoded.into_iter().map(|(_, t)| t).collect(), max_frame)
+    Ok((decoded.into_iter().map(|(_, t)| t).collect(), max_frame))
 }
 
 /// One field, with its column names.
-fn field_from_value(tt: &Value, id: u32) -> (Field, usize) {
+fn field_from_value(tt: &Value, id: u32) -> Result<(Field, usize), Error> {
     let columns = tt
         .get("timeTableHeaders")
         .and_then(|h| h.as_array())
@@ -546,7 +555,7 @@ fn field_from_value(tt: &Value, id: u32) -> (Field, usize) {
         .iter()
         .find_map(|h| header_names(h, id))
         .unwrap_or_default();
-    let (decoded, max_frame) = tracks_of(tt, id);
+    let (decoded, max_frame) = tracks_of(tt, id)?;
     // Dialogue and camerawork have no marks on them, so the options go no
     // further here; the colour does, as it does for a cell.
     let tracks = decoded
@@ -558,13 +567,13 @@ fn field_from_value(tt: &Value, id: u32) -> (Field, usize) {
                 .collect(),
         })
         .collect();
-    (Field { columns, tracks }, max_frame)
+    Ok((Field { columns, tracks }, max_frame))
 }
 
 /// The cell field, whose change points are single values with the marks on
 /// them.
-fn cells_from_value(tt: &Value, id: u32) -> (Vec<Track>, usize) {
-    let (decoded, max_frame) = tracks_of(tt, id);
+fn cells_from_value(tt: &Value, id: u32) -> Result<(Vec<Track>, usize), Error> {
+    let (decoded, max_frame) = tracks_of(tt, id)?;
     let tracks = decoded
         .into_iter()
         .map(|frames| Track {
@@ -590,7 +599,7 @@ fn cells_from_value(tt: &Value, id: u32) -> (Vec<Track>, usize) {
                 .collect(),
         })
         .collect();
-    (tracks, max_frame)
+    Ok((tracks, max_frame))
 }
 
 /// A count: a whole number from zero up, or nothing.
@@ -606,24 +615,55 @@ fn count(tt: &Value, key: &str) -> usize {
 /// version 10 file is the camera position as well as the direction.
 ///
 /// Keys it does not model go into [`TimeTable::extra`], judged against the
-/// keys an XDTS writer writes.
-pub fn time_table_from_value(tt: &Value) -> TimeTable {
-    time_table_from_value_with(tt, XDTS_KEYS.table)
+/// keys an XDTS writer writes, and fields it does not model into
+/// [`TimeTable::extra_fields`]. Fails on a frame count or frame number past
+/// [`crate::MAX_FRAMES`].
+pub fn time_table_from_value(tt: &Value) -> Result<TimeTable, Error> {
+    time_table_from_value_with(tt, XDTS_KEYS.table, false)
+}
+
+/// The `fieldId` of a `fields[]` or `timeTableHeaders[]` entry, if it is a
+/// whole number this crate could have a model for.
+fn field_id(entry: &Value) -> Option<u32> {
+    entry.get("fieldId").and_then(|f| f.as_index())
+}
+
+/// The entries of `tt[key]` whose field is not one of `read`, whole.
+fn unread_entries(tt: &Value, key: &str, read: &[u32]) -> Vec<Value> {
+    tt.get(key)
+        .and_then(|f| f.as_array())
+        .unwrap_or(&[])
+        .iter()
+        .filter(|e| !field_id(e).is_some_and(|id| read.contains(&id)))
+        .cloned()
+        .collect()
 }
 
 /// [`time_table_from_value`], with the time table keys of the format being
-/// read, so that what counts as unknown is judged against the right writer.
-pub(crate) fn time_table_from_value_with(tt: &Value, known: &[&str]) -> TimeTable {
+/// read, so that what counts as unknown is judged against the right writer,
+/// and whether that format has a second cell column (TDTS does, XDTS does
+/// not).
+pub(crate) fn time_table_from_value_with(
+    tt: &Value,
+    known: &[&str],
+    has_alt_cells: bool,
+) -> Result<TimeTable, Error> {
     let duration = tt.get("duration").and_then(|d| d.as_index()).unwrap_or(0) as usize;
-    // TDTS has two cell columns and shows the other one where it has
-    // anything in it. XDTS files have no field 4, so this costs them a look
-    // that finds nothing.
-    let mut cell_field = FIELD_CELL;
-    let (mut tracks, mut cell_end) = cells_from_value(tt, FIELD_CELL);
-    let (alt, alt_end) = cells_from_value(tt, FIELD_CELL_ALT);
-    if alt.iter().any(|t| !t.frames.is_empty()) {
-        (cell_field, tracks, cell_end) = (FIELD_CELL_ALT, alt, alt_end);
+    if duration > crate::MAX_FRAMES {
+        return Err(too_long("duration", duration));
     }
+    // TDTS has two cell columns and shows the other one where it has
+    // anything in it. In XDTS a field 4 is a field it does not have, and is
+    // kept as one.
+    let mut cell_field = FIELD_CELL;
+    let (mut tracks, mut cell_end) = cells_from_value(tt, FIELD_CELL)?;
+    if has_alt_cells {
+        let (alt, alt_end) = cells_from_value(tt, FIELD_CELL_ALT)?;
+        if alt.iter().any(|t| !t.frames.is_empty()) {
+            (cell_field, tracks, cell_end) = (FIELD_CELL_ALT, alt, alt_end);
+        }
+    }
+    let read = [cell_field, FIELD_DIALOG, FIELD_CAMERA];
     let columns = tt
         .get("timeTableHeaders")
         .and_then(|h| h.as_array())
@@ -631,10 +671,12 @@ pub(crate) fn time_table_from_value_with(tt: &Value, known: &[&str]) -> TimeTabl
         .iter()
         .find_map(|h| header_names(h, cell_field))
         .unwrap_or_default();
-    let (dialogue, dialogue_end) = field_from_value(tt, FIELD_DIALOG);
-    let (camera, camera_end) = field_from_value(tt, FIELD_CAMERA);
+    let (dialogue, dialogue_end) = field_from_value(tt, FIELD_DIALOG)?;
+    let (camera, camera_end) = field_from_value(tt, FIELD_CAMERA)?;
     let max_frame = duration.max(cell_end).max(dialogue_end).max(camera_end);
-    TimeTable {
+    Ok(TimeTable {
+        extra_fields: unread_entries(tt, "fields", &read),
+        extra_headers: unread_entries(tt, "timeTableHeaders", &read),
         name: tt.get("name").map(|n| n.to_text()).unwrap_or_default(),
         duration: if duration > 0 { duration } else { max_frame },
         columns,
@@ -654,7 +696,15 @@ pub(crate) fn time_table_from_value_with(tt: &Value, known: &[&str]) -> TimeTabl
         direction: tt.get("direction").map(|d| d.to_text()).unwrap_or_default(),
         head_dummy: count(tt, "headDummykomas"),
         foot_dummy: count(tt, "footDummykomas"),
-    }
+    })
+}
+
+/// The error for a frame count or a frame number past [`crate::MAX_FRAMES`].
+pub(crate) fn too_long(what: &str, n: usize) -> Error {
+    Error::Parse(format!(
+        "{what} {n} is past the {} frames this crate reads",
+        crate::MAX_FRAMES
+    ))
 }
 
 /// A sheet with its header filled in and no time tables yet.
@@ -697,8 +747,8 @@ pub(crate) fn from_value_as(v: &Value, format: Format, keys: &Keys) -> Result<Sh
     }
     sheet.tables = tables
         .iter()
-        .map(|tt| time_table_from_value_with(tt, keys.table))
-        .collect();
+        .map(|tt| time_table_from_value_with(tt, keys.table, format == Format::Tdts))
+        .collect::<Result<_, _>>()?;
     sheet.read_from = Some(format);
     sheet.extra = extra_of(v, keys.root);
     if let Some(h) = v.get("header") {

@@ -755,6 +755,125 @@ fn cells_in_the_other_column_are_found() {
     assert_eq!(tdts::from_str(&mine).unwrap().tables[0].cell_field, 0);
 }
 
+/// A TDTS sheet with cells in both cell columns: the cells shown, field 4,
+/// are read, and field 0 — the ACTION column, someone's work — is not
+/// thrown away for it. Nor is a field this crate has no model for at all.
+const BOTH_CELL_COLUMNS: &str = r#"toeiDigitalTimeSheet Save Data
+{"timeSheets":[{"header":{"cut":"1"},"timeTables":[{"duration":6,"name":"sheet1",
+"timeTableHeaders":[{"fieldId":0,"names":["ACT"]},{"fieldId":1,"names":["N"]},{"fieldId":4,"names":["CEL"]}],
+"fields":[
+ {"fieldId":0,"tracks":[{"trackNo":0,"frames":[{"frame":0,"data":[{"id":0,"values":["A1"]}]},{"frame":3,"data":[{"id":0,"values":["A2"]}]}]}]},
+ {"fieldId":1,"tracks":[{"trackNo":0,"frames":[{"frame":2,"data":[{"id":0,"values":["note"]}]}]}]},
+ {"fieldId":4,"tracks":[{"trackNo":0,"frames":[{"frame":0,"data":[{"id":0,"values":["1"]}]}]}]}
+]}]}],"version":10}
+"#;
+
+#[test]
+fn the_cell_column_not_read_is_kept() {
+    let s = tdts::from_str(BOTH_CELL_COLUMNS).unwrap();
+    let t = &s.tables[0];
+    assert_eq!(t.cell_field, FIELD_CELL_ALT);
+    assert_eq!(t.columns, ["CEL"]);
+    assert_eq!(t.tracks[0].value_at(0), Some("1"));
+    let kept: Vec<_> = t
+        .extra_fields
+        .iter()
+        .map(|f| f.get("fieldId").and_then(|i| i.as_index()))
+        .collect();
+    assert_eq!(kept, [Some(0), Some(1)]);
+
+    // Saved again, everything is still there, and it stays there however
+    // often the sheet is saved. (The first save also fills out the form the
+    // writer always writes, which is why it is the second that is compared.)
+    let again = tdts::to_string(&s, &WriteOptions::default());
+    for want in [
+        "\"A1\"", "\"A2\"", "\"note\"", "\"ACT\"", "\"N\"", "\"CEL\"",
+    ] {
+        assert!(again.contains(want), "{want} was lost:\n{again}");
+    }
+    let once = tdts::from_str(&again).unwrap();
+    assert_eq!(once.tables[0].extra_fields, t.extra_fields);
+    assert_eq!(once.tables[0].extra_headers, t.extra_headers);
+    assert_eq!(tdts::to_string(&once, &WriteOptions::default()), again);
+
+    // In `fieldId` order, as the headers are.
+    let v = json::parse(again.split_once('\n').unwrap().1).unwrap();
+    let ids = |key: &str| -> Vec<u32> {
+        v.get("timeSheets").unwrap().as_array().unwrap()[0]
+            .get("timeTables")
+            .unwrap()
+            .as_array()
+            .unwrap()[0]
+            .get(key)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f.get("fieldId").unwrap().as_index().unwrap())
+            .collect()
+    };
+    assert_eq!(ids("fields"), [0, 1, 4]);
+    assert_eq!(ids("timeTableHeaders"), [0, 1, 2, 3, 4, 5]);
+}
+
+/// What one format kept is not written into another: the ACTION column of
+/// a TDTS sheet has no place in XDTS, which gets the cells that were shown.
+#[test]
+fn a_kept_field_stays_in_its_own_format() {
+    let s = tdts::from_str(BOTH_CELL_COLUMNS).unwrap();
+    let out = x::to_string(&s, &WriteOptions::default());
+    for gone in ["A1", "note", "ACT"] {
+        assert!(!out.contains(gone), "{gone} leaked into XDTS:\n{out}");
+    }
+    let back = x::from_str(&out).unwrap();
+    assert_eq!(back.tables[0].tracks[0].value_at(0), Some("1"));
+    assert!(back.tables[0].extra_fields.is_empty());
+}
+
+/// A saved sheet's headers for the fields this crate has no model for are
+/// the application's defaults, and are not carried about as the sheet's own.
+/// One that is not the default is: `synthetic_v7.tdts` names field 4 with
+/// nothing, where the writer would say `a` to `g`.
+#[test]
+fn only_a_header_that_says_something_is_kept() {
+    let saved = tdts::from_str(&fixture("saved_v10.tdts")).unwrap();
+    assert!(saved.tables[0].extra_headers.is_empty());
+    assert!(saved.tables[0].extra_fields.is_empty());
+
+    let seven = tdts::from_str(&fixture("synthetic_v7.tdts")).unwrap();
+    assert_eq!(seven.tables[0].extra_headers.len(), 1);
+    let again = tdts::to_string(&seven, &WriteOptions::default());
+    assert_eq!(tdts::from_str(&again).unwrap(), seven);
+    assert!(
+        !again.contains("\"g\""),
+        "field 4's empty names were rewritten"
+    );
+}
+
+/// XDTS has no field 4, so a file that has one is not read as though it
+/// were TDTS: the cells are field 0's, and field 4 is a field this crate
+/// does not know, kept for the next XDTS writer and nobody else.
+#[test]
+fn xdts_keeps_a_field_it_does_not_know() {
+    let text = r#"exchangeDigitalTimeSheet Save Data
+{"version":5,"header":{"cut":"1","scene":"1"},"timeTables":[{"name":"t","duration":4,
+"timeTableHeaders":[{"fieldId":0,"names":["A"]},{"fieldId":7,"names":["X"]}],
+"fields":[{"fieldId":0,"tracks":[{"trackNo":0,"frames":[{"frame":0,"data":[{"id":0,"values":["1"]}]}]}]},
+{"fieldId":4,"tracks":[{"trackNo":0,"frames":[{"frame":0,"data":[{"id":0,"values":["9"]}]}]}]},
+{"fieldId":7,"tracks":[{"trackNo":0,"frames":[{"frame":1,"data":[{"id":0,"values":["?"]}]}]}]}]}]}
+"#;
+    let s = x::from_str(text).unwrap();
+    let t = &s.tables[0];
+    assert_eq!(t.cell_field, 0);
+    assert_eq!(t.tracks[0].value_at(0), Some("1"));
+    assert_eq!(t.extra_fields.len(), 2);
+    assert_eq!(t.extra_headers.len(), 1);
+
+    let again = x::to_string(&s, &WriteOptions::default());
+    assert_eq!(x::from_str(&again).unwrap(), s);
+    assert!(!tdts::to_string(&s, &WriteOptions::default()).contains("\"X\""));
+}
+
 /// The colour a cell is written in, and the sheet's own colour, are the
 /// application's and are given back to it.
 #[test]

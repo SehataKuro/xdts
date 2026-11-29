@@ -61,7 +61,7 @@ fn a_new_sheet_reads_as_its_changes_and_writes_back_byte_for_byte() {
         ]
     );
 
-    assert_eq!(ditis::to_string(&s, &WriteOptions::default()), NEW);
+    assert_eq!(ditis::to_string(&s, &WriteOptions::default()).unwrap(), NEW);
     assert_eq!(xdts::from_str(NEW).unwrap(), s);
 }
 
@@ -80,7 +80,10 @@ fn an_imported_sheet_writes_back_byte_for_byte() {
     assert!(t.extra.iter().any(|(k, _)| k == "timesheetSource"));
 
     // `frames` where DiTiS put it, and its × as they were.
-    assert_eq!(ditis::to_string(&s, &WriteOptions::default()), IMPORTED);
+    assert_eq!(
+        ditis::to_string(&s, &WriteOptions::default()).unwrap(),
+        IMPORTED
+    );
 }
 
 #[test]
@@ -88,7 +91,7 @@ fn a_changed_cell_writes_data_from_the_model() {
     let mut s = ditis::from_str(NEW).unwrap();
     s.tables[0].tracks[1].frames = vec![(0, "7".into()), (6, NULL_CELL.into())];
     s.tables[0].name = "renamed".into();
-    let text = ditis::to_string(&s, &WriteOptions::default());
+    let text = ditis::to_string(&s, &WriteOptions::default()).unwrap();
     let back = ditis::from_str(&text).unwrap();
     assert_eq!(back.tables[0].name, "renamed");
     assert_eq!(back.tables[0].tracks, s.tables[0].tracks);
@@ -116,7 +119,7 @@ fn a_sheet_from_elsewhere_is_written_as_a_new_ditis_sheet() {
         }],
         ..Sheet::default()
     };
-    let text = ditis::to_string(&s, &WriteOptions { pretty: false });
+    let text = ditis::to_string(&s, &WriteOptions { pretty: false }).unwrap();
     assert_eq!(
         text,
         r#"{"version":"1.0","sheets":[{"name":"Sheet1","fps":24,"layers":["A","B"],"frames":4,"framePageSize":4,"data":[["1","1"]],"insertedFrames":[],"disabledFrames":[]}]}"#
@@ -124,7 +127,7 @@ fn a_sheet_from_elsewhere_is_written_as_a_new_ditis_sheet() {
 
     // Keys another format kept do not leak into a DiTiS file.
     let x = xdts::xdts::from_str(include_str!("data/csp_v5.xdts")).unwrap();
-    let text = ditis::to_string(&x, &WriteOptions::default());
+    let text = ditis::to_string(&x, &WriteOptions::default()).unwrap();
     assert!(text.contains("\"fps\": 24"));
     assert_eq!(ditis::from_str(&text).unwrap().tables.len(), x.tables.len());
 }

@@ -195,6 +195,9 @@ pub fn from_str_with(text: &str, marks: &CellMarks) -> Result<Sheet, Error> {
     if duration == 0 {
         return Err(Error::Parse("scene has no frames".into()));
     }
+    if duration > crate::MAX_FRAMES {
+        return Err(crate::xdts::too_long("the scene's length", duration));
+    }
 
     Ok(Sheet {
         tables: vec![TimeTable {
@@ -289,13 +292,17 @@ fn read_text_cells(column: &Element, levels: &HashMap<String, Level>) -> Result<
             .and_then(|l| l.attr("id"))
             .ok_or_else(bad)?
             .to_string();
-        let (r0, r1) = match rows.split_once('-') {
+        let (r0, r1): (usize, usize) = match rows.split_once('-') {
             Some((a, b)) => (a.parse().map_err(|_| bad())?, b.parse().map_err(|_| bad())?),
             None => {
                 let r = rows.parse().map_err(|_| bad())?;
                 (r, r)
             }
         };
+        // Each row of a line is a change point in the dialogue field.
+        if r1 >= crate::MAX_FRAMES {
+            return Err(crate::xdts::too_long("a dialogue line ending at row", r1));
+        }
         let text = levels
             .get(&id)
             .and_then(|l| l.lines.get(line.wrapping_sub(1)))
@@ -385,12 +392,24 @@ fn read_cells(column: &Element) -> Result<Vec<(usize, CellRef)>, Error> {
             .ok_or_else(bad)?
             .to_string();
 
+        // A run past the longest sheet this crate reads is refused before it
+        // is laid out a row at a time.
+        if row.saturating_add(count) > crate::MAX_FRAMES {
+            return Err(crate::xdts::too_long(
+                "a cell run ending at row",
+                row.saturating_add(count),
+            ));
+        }
         let (number, letter) = split_frame(frame);
         for i in 0..count {
             // More than one row means no letter: OpenToonz writes a lettered
             // frame one cell at a time.
             let value = match number {
-                Some(n) if i > 0 => (n + inc * i as i64).to_string(),
+                Some(n) if i > 0 => (i as i64)
+                    .checked_mul(inc)
+                    .and_then(|step| n.checked_add(step))
+                    .ok_or_else(bad)?
+                    .to_string(),
                 _ => drawing(frame, number, letter),
             };
             let r = row + i;
@@ -490,7 +509,10 @@ fn output_range_end(root: &Element) -> Option<usize> {
     let mut range = main.child("range")?.texts();
     let r0: i64 = range.next()?.parse().ok()?;
     let r1: i64 = range.next()?.parse().ok()?;
-    (r0 >= 0 && r1 >= r0).then(|| r1 as usize + 1)
+    if r0 < 0 || r1 < r0 {
+        return None;
+    }
+    usize::try_from(r1).ok()?.checked_add(1)
 }
 
 // ---------------------------------------------------------------------------
@@ -539,6 +561,13 @@ impl Element {
     }
 }
 
+/// How deep tags may nest. A scene is a handful of levels deep, and a few
+/// more for each sub-xsheet inside another; a thousand is far past any of
+/// that. The reader is not recursive, but walking the tree and dropping it
+/// are, so a file nested a hundred thousand deep would otherwise end the
+/// process when it is let go of.
+const MAX_DEPTH: usize = 1024;
+
 /// Read a whole stream into its one top element.
 fn parse(text: &str) -> Result<Element, Error> {
     let s = text.trim_start_matches('\u{feff}');
@@ -568,6 +597,13 @@ fn parse(text: &str) -> Result<Element, Error> {
                 i = next;
                 if e.empty {
                     push(&mut stack, Node::Element(e));
+                } else if stack.len() > MAX_DEPTH {
+                    // The open tags are dropped one by one from the stack,
+                    // and each holds only finished tags, none deeper than
+                    // this.
+                    return Err(Error::Parse(format!(
+                        "tags nested more than {MAX_DEPTH} deep"
+                    )));
                 } else {
                     stack.push(e);
                 }

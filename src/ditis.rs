@@ -81,6 +81,8 @@
 //! The extras of the other formats never hold a modelled key, and their
 //! writers would not write one twice.
 
+use std::collections::{BTreeMap, HashMap, HashSet};
+
 use crate::json::{self, Value};
 use crate::{
     Error, Format, Sheet, TimeTable, Track, WriteOptions, HYPHEN, NULL_CELL, TICK_1, TICK_2,
@@ -150,6 +152,9 @@ fn table_from_value(v: &Value) -> Result<TimeTable, Error> {
         .filter(|&n| n > 0)
         .ok_or_else(|| Error::Parse("a DiTiS sheet has no length (\"frames\")".into()))?
         as usize;
+    if duration > crate::MAX_FRAMES {
+        return Err(crate::xdts::too_long("frames", duration));
+    }
 
     // Column names: a list of names, or, in older files, of {id, name}.
     let layers = v.get("layers").and_then(Value::as_array).unwrap_or(&[]);
@@ -170,27 +175,20 @@ fn table_from_value(v: &Value) -> Result<TimeTable, Error> {
         })
         .collect();
 
-    let cell = |c: usize, f: usize| -> String {
-        match v.get("data") {
-            Some(Value::Array(cols)) => cols
-                .get(c)
-                .and_then(Value::as_array)
-                .and_then(|col| col.get(f))
-                .map(Value::to_text)
-                .unwrap_or_default(),
-            // { "1": { "L1": "1" } }: frames from 1, by layer id.
-            Some(data @ Value::Object(_)) => data
-                .get(&(f + 1).to_string())
-                .and_then(|row| row.get(&ids[c]))
-                .map(Value::to_text)
-                .unwrap_or_default(),
-            _ => String::new(),
-        }
+    // As far as each column has values: see `column_track`.
+    let tracks = match v.get("data") {
+        Some(Value::Array(cols)) => (0..columns.len())
+            .map(|c| {
+                column_track(
+                    cols.get(c).and_then(Value::as_array).unwrap_or(&[]),
+                    duration,
+                )
+            })
+            .collect(),
+        // { "1": { "L1": "1" } }: frames from 1, by layer id.
+        Some(Value::Object(rows)) => keyed_tracks(rows, &ids, duration),
+        _ => vec![Track::default(); columns.len()],
     };
-
-    let tracks = (0..columns.len())
-        .map(|c| track_from_frames((0..duration).map(|f| cell(c, f))))
-        .collect();
 
     Ok(TimeTable {
         name: v.get("name").map(Value::to_text).unwrap_or_default(),
@@ -203,11 +201,64 @@ fn table_from_value(v: &Value) -> Result<TimeTable, Error> {
     })
 }
 
+/// The older keyed `data`, one track per layer id: each row is a frame from
+/// 1, holding a value for some of the layers.
+fn keyed_tracks(rows: &[(String, Value)], ids: &[String], duration: usize) -> Vec<Track> {
+    let mut by_id: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (c, id) in ids.iter().enumerate() {
+        by_id.entry(id.as_str()).or_default().push(c);
+    }
+    let mut columns: Vec<BTreeMap<usize, String>> = vec![BTreeMap::new(); ids.len()];
+    let mut seen = HashSet::new();
+    for (key, row) in rows {
+        // Exactly the key a lookup of frame `f + 1` would ask for, and only
+        // the first row under it, as a lookup would find.
+        let Some(f) = key.parse::<usize>().ok().and_then(|f| f.checked_sub(1)) else {
+            continue;
+        };
+        if f >= duration || (f + 1).to_string() != *key || !seen.insert(f) {
+            continue;
+        }
+        let Value::Object(cells) = row else { continue };
+        for (id, value) in cells {
+            for &c in by_id.get(id.as_str()).into_iter().flatten() {
+                // The first of a key written twice, as a lookup would find.
+                columns[c].entry(f).or_insert_with(|| value.to_text());
+            }
+        }
+    }
+    columns
+        .into_iter()
+        .map(|col| {
+            // Each value, and the empty frame after any gap or after the last
+            // one: the frames in between are empty too, and say nothing more.
+            let mut frames = Vec::new();
+            let mut next = 0;
+            for (f, v) in col {
+                if f > next {
+                    frames.push((next, String::new()));
+                }
+                frames.push((f, v));
+                next = f + 1;
+            }
+            if next < duration {
+                frames.push((next, String::new()));
+            }
+            track_from_frames(frames.into_iter())
+        })
+        .collect()
+}
+
 /// One column's frames as changes, as DiTiS's XDTS export works them out.
-fn track_from_frames(values: impl Iterator<Item = String>) -> Track {
+///
+/// `values` is `(frame, value)` in frame order. A frame left out is taken to
+/// hold what the one before it held, which is only right where that was
+/// empty: the callers leave out nothing but runs of empty frames, giving the
+/// first of each.
+fn track_from_frames(values: impl Iterator<Item = (usize, String)>) -> Track {
     let mut frames = Vec::new();
     let mut previous = NULL_CELL.to_string();
-    for (f, v) in values.enumerate() {
+    for (f, v) in values {
         let value = match v.as_str() {
             "-" => HYPHEN,
             "" | EMPTY_MARK => NULL_CELL,
@@ -225,32 +276,105 @@ fn track_from_frames(values: impl Iterator<Item = String>) -> Track {
     Track { frames }
 }
 
-/// One column as the value DiTiS stores on every frame.
-fn frames_from_track(track: &Track, duration: usize) -> Vec<String> {
-    let mut out = Vec::with_capacity(duration);
-    let mut current = String::new();
-    let mut changes = track.frames.iter().peekable();
-    for f in 0..duration {
-        while let Some((_, cell)) = changes.next_if(|(at, _)| *at <= f) {
-            current = match cell.value.as_str() {
-                NULL_CELL => EMPTY_MARK.to_string(),
-                HYPHEN => continue,
-                TICK_1 => TICK_1_MARK.to_string(),
-                TICK_2 => TICK_2_MARK.to_string(),
-                v => v.to_string(),
-            };
-        }
-        out.push(current.clone());
+/// What DiTiS shows for one change point's value, or `None` for a hyphen,
+/// which goes on showing what came before.
+fn shown(value: &str) -> Option<&str> {
+    match value {
+        NULL_CELL => Some(EMPTY_MARK),
+        HYPHEN => None,
+        TICK_1 => Some(TICK_1_MARK),
+        TICK_2 => Some(TICK_2_MARK),
+        v => Some(v),
     }
-    // Empty at the end is nothing at all, as DiTiS saves a column.
-    while out.last().is_some_and(|v| v.is_empty() || v == EMPTY_MARK) {
-        out.pop();
+}
+
+fn is_blank(v: &str) -> bool {
+    v.is_empty() || v == EMPTY_MARK
+}
+
+/// How many frames of a column DiTiS saves: up to the empty run it ends
+/// with, which it does not save. Worked out from the change points, so that
+/// it costs what the sheet holds and not what its duration says.
+///
+/// A change is applied when [`frames_from_track`] reaches its frame, in list
+/// order, so one listed after a later frame takes effect at that later
+/// frame; this follows the same rule.
+fn column_len(track: &Track, duration: usize) -> usize {
+    // What a frame shows is what is left once every change applied at it
+    // has been, so the changes are taken a frame at a time.
+    let mut shown_blank = true; // what the frames before this one show
+    let mut run_start = 0;
+    let mut at = 0;
+    let mut blank = true;
+    for (f, cell) in &track.frames {
+        let next = at.max(*f);
+        if next >= duration {
+            break;
+        }
+        if next != at {
+            if blank && !shown_blank {
+                run_start = at;
+            }
+            shown_blank = blank;
+            at = next;
+        }
+        if let Some(v) = shown(&cell.value) {
+            blank = is_blank(v);
+        }
+    }
+    if blank && !shown_blank {
+        run_start = at;
+    }
+    if blank {
+        run_start
+    } else {
+        duration
+    }
+}
+
+/// One column as the value DiTiS stores on every frame, as far as
+/// [`column_len`] says it goes.
+fn frames_from_track(track: &Track, len: usize) -> Vec<String> {
+    let mut out = Vec::with_capacity(len);
+    let mut current = "";
+    let mut changes = track.frames.iter().peekable();
+    for f in 0..len {
+        while let Some((_, cell)) = changes.next_if(|(at, _)| *at <= f) {
+            if let Some(v) = shown(&cell.value) {
+                current = v;
+            }
+        }
+        out.push(current.to_string());
     }
     out
 }
 
+/// The column of an array-form `data` as changes. A column is read as far
+/// as it has values and the frame after: every frame past the end of a
+/// column is empty, and a run of empty frames is one change at most. So the
+/// work is what the file holds, not what its `frames` claims, which a file
+/// of a few bytes can make enormous.
+fn column_track(col: &[Value], duration: usize) -> Track {
+    let end = duration.min(col.len() + 1);
+    track_from_frames((0..end).map(|f| (f, col.get(f).map(Value::to_text).unwrap_or_default())))
+}
+
+/// The most values the DiTiS writer writes for one document, in all its
+/// columns together: ten million.
+///
+/// DiTiS stores a value on every frame of every column, so its file grows
+/// as frames times columns where the exchange formats grow as the changes.
+/// A sheet that is long and wide at once — which a small XDTS file can claim
+/// to be — would otherwise have every one of those values built in memory
+/// before a byte is written. A sheet past this is an [`Error::Unsupported`];
+/// it is far past anything DiTiS's own editor shows.
+pub const MAX_CELLS: usize = 10_000_000;
+
 /// The document a sheet is written as.
-pub fn to_value(sheet: &Sheet) -> Value {
+///
+/// Fails with [`Error::Unsupported`] for a sheet that would take more than
+/// [`MAX_CELLS`] values to write.
+pub fn to_value(sheet: &Sheet) -> Result<Value, Error> {
     let own = sheet.read_from == Some(Format::Ditis);
     let mut root = Vec::new();
     let version = own
@@ -259,20 +383,21 @@ pub fn to_value(sheet: &Sheet) -> Value {
         .map(|(_, v)| v.clone())
         .unwrap_or_else(|| VERSION.into());
     root.push(("version".to_string(), version));
+    let mut budget = MAX_CELLS;
     let sheets = sheet
         .tables
         .iter()
         .enumerate()
-        .map(|(i, t)| sheet_value(t, i, own))
-        .collect::<Vec<_>>();
+        .map(|(i, t)| sheet_value(t, i, own, &mut budget))
+        .collect::<Result<Vec<_>, _>>()?;
     root.push(("sheets".to_string(), Value::Array(sheets)));
     if own {
         root.extend(sheet.extra.iter().filter(|(k, _)| k != "version").cloned());
     }
-    Value::Object(root)
+    Ok(Value::Object(root))
 }
 
-fn sheet_value(t: &TimeTable, index: usize, own: bool) -> Value {
+fn sheet_value(t: &TimeTable, index: usize, own: bool, budget: &mut usize) -> Result<Value, Error> {
     let name = if t.name.is_empty() {
         format!("Sheet{}", index + 1)
     } else {
@@ -290,7 +415,7 @@ fn sheet_value(t: &TimeTable, index: usize, own: bool) -> Value {
         .map(|(_, v)| v);
     let data = match read {
         Some(v) if unchanged(t, v) => v.clone(),
-        _ => data_value(t, columns),
+        _ => data_value(t, columns, budget)?,
     };
     let modelled = |key: &str| -> Option<Value> {
         match key {
@@ -315,7 +440,7 @@ fn sheet_value(t: &TimeTable, index: usize, own: bool) -> Value {
                 m.extend(modelled(key).map(|v| (key.to_string(), v)));
             }
         }
-        return Value::Object(m);
+        return Ok(Value::Object(m));
     }
 
     // Any other sheet: the keys a new DiTiS sheet has, in its order.
@@ -327,22 +452,34 @@ fn sheet_value(t: &TimeTable, index: usize, own: bool) -> Value {
     m.push(("data".into(), data.clone()));
     m.push(("insertedFrames".into(), Value::Array(Vec::new())));
     m.push(("disabledFrames".into(), Value::Array(Vec::new())));
-    Value::Object(m)
+    Ok(Value::Object(m))
 }
 
 /// `data` written from the model.
-fn data_value(t: &TimeTable, columns: usize) -> Value {
+fn data_value(t: &TimeTable, columns: usize, budget: &mut usize) -> Result<Value, Error> {
     let empty = Track::default();
+    let track = |c: usize| t.tracks.get(c).unwrap_or(&empty);
+    let lens: Vec<usize> = (0..columns)
+        .map(|c| column_len(track(c), t.duration))
+        .collect();
+    let total = lens.iter().fold(0usize, |a, &n| a.saturating_add(n));
+    if total > *budget {
+        return Err(Error::Unsupported(format!(
+            "DiTiS stores every frame of every column, and this document would need more than {MAX_CELLS} values (sheet {:?}: {} columns of {} frames)",
+            t.name, columns, t.duration
+        )));
+    }
+    *budget -= total;
     let mut data: Vec<Value> = (0..columns)
         .map(|c| {
-            let values = frames_from_track(t.tracks.get(c).unwrap_or(&empty), t.duration);
+            let values = frames_from_track(track(c), lens[c]);
             Value::Array(values.into_iter().map(Value::from).collect())
         })
         .collect();
     while matches!(data.last(), Some(Value::Array(a)) if a.is_empty()) {
         data.pop();
     }
-    Value::Array(data)
+    Ok(Value::Array(data))
 }
 
 /// Whether `data`, as read, still says what the model says: the same
@@ -362,26 +499,27 @@ fn unchanged(t: &TimeTable, data: &Value) -> bool {
         if read.len() > t.duration {
             return false;
         }
-        let track = track_from_frames(
-            (0..t.duration).map(|f| read.get(f).map(Value::to_text).unwrap_or_default()),
-        );
-        &track == t.tracks.get(c).unwrap_or(&empty)
+        &column_track(read, t.duration) == t.tracks.get(c).unwrap_or(&empty)
     })
 }
 
 /// Write a sheet as a DiTiS file.
-pub fn to_string(sheet: &Sheet, opts: &WriteOptions) -> String {
-    let v = to_value(sheet);
-    if opts.pretty {
+///
+/// Fails with [`Error::Unsupported`] for a sheet that would take more than
+/// [`MAX_CELLS`] values to write; see there.
+pub fn to_string(sheet: &Sheet, opts: &WriteOptions) -> Result<String, Error> {
+    let v = to_value(sheet)?;
+    Ok(if opts.pretty {
         v.to_pretty()
     } else {
         v.to_compact()
-    }
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Cell;
 
     fn values(t: &Track) -> Vec<(usize, &str)> {
         t.frames
@@ -395,7 +533,8 @@ mod tests {
         let t = track_from_frames(
             ["", "1", "1", "-", "2", "×", "○", "○", "", "3"]
                 .iter()
-                .map(|s| s.to_string()),
+                .map(|s| s.to_string())
+                .enumerate(),
         );
         assert_eq!(
             values(&t),
@@ -424,8 +563,82 @@ mod tests {
             ],
         };
         assert_eq!(
-            frames_from_track(&t, 10),
+            frames_from_track(&t, column_len(&t, 10)),
             ["", "1", "1", "1", "×", "●", "2"]
         );
+    }
+
+    /// The writer works a column's length out from its changes instead of
+    /// writing every frame and trimming the empty ones off the end. That is
+    /// the same answer, for every arrangement of changes, out of order and
+    /// on the same frame included.
+    #[test]
+    fn the_length_is_what_trimming_every_frame_would_leave() {
+        // Every frame written, then the empty end trimmed: the old writer.
+        fn trimmed(track: &Track, duration: usize) -> Vec<String> {
+            let mut out = frames_from_track(track, duration);
+            while out.last().is_some_and(|v| is_blank(v)) {
+                out.pop();
+            }
+            out
+        }
+        let values = ["1", "2", "", NULL_CELL, HYPHEN, TICK_1, TICK_2];
+        let mut seed = 0x2545_f491_u64;
+        let mut next = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        for _ in 0..20_000 {
+            let duration = next(12);
+            let frames = (0..next(6))
+                .map(|_| (next(14), Cell::from(values[next(values.len())])))
+                .collect();
+            let t = Track { frames };
+            let want = trimmed(&t, duration);
+            assert_eq!(
+                column_len(&t, duration),
+                want.len(),
+                "{t:?} over {duration}"
+            );
+            assert_eq!(frames_from_track(&t, column_len(&t, duration)), want);
+        }
+    }
+
+    /// A sheet that is long and wide at once is refused before anything is
+    /// built, not written by trying to hold every value at once.
+    #[test]
+    fn a_sheet_too_big_to_write_is_refused() {
+        let wide = TimeTable {
+            duration: crate::MAX_FRAMES,
+            tracks: vec![
+                Track {
+                    frames: vec![(0, "1".into())]
+                };
+                11
+            ],
+            ..TimeTable::default()
+        };
+        let sheet = Sheet {
+            tables: vec![wide],
+            ..Sheet::default()
+        };
+        assert!(matches!(to_value(&sheet), Err(Error::Unsupported(_))));
+    }
+
+    /// Nor does reading a DiTiS file cost what its `frames` claims, when its
+    /// columns hold next to nothing.
+    #[test]
+    fn a_long_empty_sheet_is_read_by_what_it_holds() {
+        let layers = vec!["\"A\""; 2000].join(",");
+        let text = format!(
+            r#"{{"version":"1.0","sheets":[{{"name":"S","frames":{},"layers":[{layers}],"data":[["1"]]}}]}}"#,
+            crate::MAX_FRAMES
+        );
+        let start = std::time::Instant::now();
+        let s = from_str(&text).unwrap();
+        assert_eq!(s.tables[0].tracks[0].frames.len(), 2);
+        assert!(start.elapsed().as_secs() < 5, "took {:?}", start.elapsed());
     }
 }

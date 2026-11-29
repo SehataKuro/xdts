@@ -36,7 +36,7 @@ fn run(input: &str, outputs: &[String]) -> Result<(), Box<dyn std::error::Error>
         let bytes = match ext.as_deref() {
             Some("xdts") => xdts::xdts::to_string(&sheet, &opts).into_bytes(),
             Some("tdts") => xdts::tdts::to_string(&sheet, &opts).into_bytes(),
-            Some("ditis" | "json") => xdts::ditis::to_string(&sheet, &opts).into_bytes(),
+            Some("ditis" | "json") => xdts::ditis::to_string(&sheet, &opts)?.into_bytes(),
             Some("sts") => xdts::sts::to_bytes(&sheet)?,
             _ => return Err(format!("{out}: no format for this extension").into()),
         };
