@@ -106,7 +106,11 @@ pub type   Extra       = Vec<(String, json::Value)>;
 
 ただし書き出しは、カメラ位置があっても **version 5** です。CLIP STUDIO PAINT EX 5.1.5 が、カメラ位置の入ったファイルを `"version": 5` で書き出すためです（`tests/data/csp_5_1_5_camera.xdts`）。形式を作ったアプリケーションと同じ書き方にし、すべてのリーダーが持つ version にそろえています（`xdts::version()` は常に 5 を返します）。仕様書はカメラ値と version 10 を結びつける規則を書いておらず、CSP Ver.1.13.0 のリリースノートからは、古い CSP でも開けるように 5 のままにしていると読めます。CSP 5.1.5 は version 10 のファイルも同じように読みますが、XDTS のカメラ値はどちらの version でも読み込みに使いません（FORMATS.md の「読み戻し」）。読み込みは両方を受け付け、知らない version も拒否しません。
 
-**version 11 は公式の version ではありません。** 公式のダウンロードページ（[celsys.com/xdts](https://www.celsys.com/xdts/)）が配っているのは今も 2022-12-06 版の仕様書（PDF の更新日 2022-12-05）で、そのスキーマは `"enum": [5, 10]` です。`XDTSFileFormat_ver11_*.pdf` は存在しません（404）。CLIP STUDIO PAINT のリリースノートにも XDTS の version を上げたという記述はありません。公開されている中で 11 を書いていたのは **DiTiS の初期版**（コミット `295b38e`〜`cef38d4` の前、2026-02〜10）だけで、DiTiS 自身の FORMATS.md も今は「DiTiS 独自の 11」と呼んで 5 / 10 に直しています。その版はセルに DiTiS 自身の記号（`×` `○` `●` `-`）をそのまま書き、値のある全コマに変化点を置いていました。そこで version 11 のファイルは **DiTiS がそう書いた意味で**読みます（記号は対応するシンボルに、直前と同じ値を繰り返すだけのコマは変化点にしない。`xdts::DITIS_11`）。いまの DiTiS も、そのファイルを書き出し直すときに同じ変換をします（`encodeTimesheetValue`）。それ以外の version は書かれたとおりに読みます。
+**version 11 は公式の version ではありません。** 公式のダウンロードページ（[celsys.com/xdts](https://www.celsys.com/xdts/)）が配っているのは今も 2022-12-06 版の仕様書（PDF の更新日 2022-12-05）で、そのスキーマは `"enum": [5, 10]` です。`XDTSFileFormat_ver11_*.pdf` は存在しません（404）。CLIP STUDIO PAINT のリリースノートにも XDTS の version を上げたという記述はありません。公開されている中で 11 を書いていたと分かっているのは **DiTiS の初期版**（コミット `295b38e`〜`cef38d4` の前、2026-02〜10）で、DiTiS 自身の FORMATS.md も今は「DiTiS 独自の 11」と呼んで 5 / 10 に直しています。その版はセルに DiTiS 自身の記号（`×` `○` `●` `-`）をそのまま書き、値のある全コマに変化点を置いていました。
+
+ただし **11 が DiTiS だけのものかは分かりません**。DiTiS 初期版の書き出しが持っていた中身の無いキー（`comas`・`komas`・`tableHeader`・`tableHeaders`・`timeLineHeaders`・`timeTableData`）は、東映デジタルタイムシート（v2.45.0）が CELL 欄から書き出した XDTS とまったく同じで、DiTiS はこのアプリの書き出しを手本にしていました。v2.45.0 は 10 を書きますが、その後の 3.x が 11 を書いている可能性があります（#14 で確かめる）。
+
+そこで **DiTiS 初期版と見分けられる version 11 だけ**を、DiTiS がそう書いた意味で読みます（記号は対応するシンボルに、直前と同じ値を繰り返すだけのコマは変化点にしない。`xdts::DITIS_11`）。見分けは `"free": []`（配列）で、DiTiS 初期版はこう書き、東映 DTS は `"free": {}` と書きます。いまの DiTiS も、そのファイルを書き出し直すときに同じ変換をします（`encodeTimesheetValue`）。それ以外の version 11 と、ほかのすべての version は書かれたとおりに読みます。
 
 欄は3つとも読み書きします。`fieldId` 0（セル）は常に、3（台詞）と 5（カメラワーク）はシートが持っているときに書き出します。
 
