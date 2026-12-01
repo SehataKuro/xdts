@@ -20,10 +20,10 @@
 - 東映アニメーション デジタルタイムシート for Windows [配布ページ](https://www.clipstudio.net/ja/dl/toeianimation/)（Ver.3.8.0）：カメラ情報の読み込みは Ver.2.45.0 以降。CSP からの読み込み時に小文字 `x` を空セルにする設定、中割記号を書き出さない設定がある
 - CSP から外部アプリを直接呼び出す連携の技術資料は**非公開**（celsys.com/xdts の問い合わせフォーム経由）。通常の書き出しと連携時の出力の違いは公開資料からは分からない
 - 公開 JSON Schema と非公式拡張 p1：[XDTS-uext](https://github.com/shun-iwasawa/XDTS-uext)
-- **実物**：CLIP STUDIO PAINT EX が書き出した制作シート1枚（version 5）。制作物なのでリポジトリには入れず、同じ形で中身を架空にした `tests/data/csp_v5.xdts` を基準にしている
+- **実物（版不明）**：CLIP STUDIO PAINT EX が書き出した制作シート1枚（version 5）。制作物なのでリポジトリには入れず、同じ形で中身を架空にした `tests/data/csp_v5.xdts` を置いている。以前はこれを書き出しの基準にしていたが、今は下の 5.1.5 の書き出しを基準にしている
 - **実物（CSP EX 5.1.5、macOS）**：架空のキャンバスから書き出した3枚を `tests/data/csp_5_1_5_*.xdts` にそのまま置いた（読むテストは `tests/csp_5_1_5.rs`）。分かったこと：
   - カメラの位置があっても `version` は **5**（仕様書では位置は 10 のもの）。`options`・`subversion` は無い
-  - キーの順と形が `csp_v5.xdts` と違う：`timeTables`, `version`, `header` の順、欄・コマでは中身が番号より先（`tracks` → `fieldId`、`data` → `frame`、`names` → `fieldId`。`trackNo` → `frames` は同じ）、キーごとに改行・字下げなし・コロンの後に空白なし、末尾に改行なし。この順は `synthetic_v5.xdts` と同じ。`csp_v5.xdts` の元のシートをどの版が書いたかは記録が無く、書き出しは今も `csp_v5.xdts` に合わせている
+  - キーの順と形が `csp_v5.xdts` と違う：`timeTables`, `version`, `header` の順、欄・コマでは中身が番号より先（`tracks` → `fieldId`、`data` → `frame`、`names` → `fieldId`。`trackNo` → `frames` は同じ）、キーごとに改行・字下げなし・コロンの後に空白なし、末尾に改行なし。この順は `synthetic_v5.xdts` と同じ。`csp_v5.xdts` の元のシートをどの版が書いたかは記録が無い。**このクレートの XDTS の書き出しはこの 5.1.5 の形に合わせ、3枚とも書き戻すとバイト一致する**
   - 欄5（カメラ）の `values` は `[ラベル, X, Y, 拡大率, 回転, 回転中心X, 回転中心Y]`、数値は小数1桁の文字列。範囲ラベルの先頭コマにラベル名、続くコマは `SYMBOL_HYPHEN`
   - 欄5は**範囲ラベルのあるコマにしか出ない**。そのコマすべてに、キーの間を補間した値が入る（等間隔ではなく両端が緩やか）。ラベルの外のキーフレームはファイルに残らない
   - カメラフォルダーを非表示にすると、欄5は `fields` からも `timeTableHeaders` からも消える
@@ -65,7 +65,7 @@
 
 | 形式 | 読み込み | 保存 | 書き出しの基準 |
 |---|---|---|---|
-| XDTS | version 5 / 10。知らない version も拒否しない。11 は DiTiS 初期版の意味で読む | 5。カメラ位置があれば 10。p1 の印があれば `subversion: "p1"` | `csp_v5.xdts`（実物とバイト一致） |
+| XDTS | version 5 / 10。知らない version も拒否しない。11 は DiTiS 初期版の意味で読む | 5（カメラ位置があっても。CSP EX 5.1.5 と同じ）。p1 の印があれば `subversion: "p1"` | `csp_5_1_5_*.xdts`（CSP EX 5.1.5 の書き出しとバイト一致） |
 | TDTS | version 5（直下の `timeTables`）、7 以降（`timeSheets`） | 読んだ version（7 以上）。それ以外は 10 | `saved_v10.tdts`（実物とバイト一致） |
 | STS | 列数1バイト、コマ数・セルは u16。列名は UTF-8、それ以外は Shift_JIS（CP932） | u16・UTF-8。DiTiS が書くファイルとバイト一致 | DiTiS の `generateStsBuffer` |
 | DiTiS | `version` / `sheets`。古い `{id, name}` と `data` を ID で引く形も | 新規シートは DiTiS と同じキー・順序・インデント2 | DiTiS の `buildDitisJson` |
@@ -110,7 +110,7 @@ TNZ は `cargo run --example convert -- scene.tnz out.xdts` で手元のシー�
 
 | 形式 | 実物 | 第三者実装 | 合成 |
 |---|---|---|---|
-| XDTS | CLIP STUDIO PAINT EX の書き出し（v5）とバイト一致。CSP EX 5.1.5 の書き出し3枚（カメラ・中割・空セル入り）を読む | OpenToonz の `xdtsio.cpp`（p1）、DiTiS 初期版の `generateXdtsData`（v11、読解） | `synthetic_v5.xdts`（読み込みのみ）、v11 の文書（テスト内で組み立て） |
+| XDTS | CSP EX 5.1.5 の書き出し3枚（カメラ・中割・空セル入り）とバイト一致。それより前の CSP の書き出し（v5、版不明）の形も読む | OpenToonz の `xdtsio.cpp`（p1）、DiTiS 初期版の `generateXdtsData`（v11、読解） | `synthetic_v5.xdts`（読み込みのみ）、v11 の文書（テスト内で組み立て） |
 | TDTS | 東映 DTS の保存シート（v10）とバイト一致 | remaping / DiTiS（リビジョン、欄4） | `synthetic_v7.tdts`（読み込みのみ）、手で組んだ欄4と両方のセル欄 |
 | STS | AE_RemapTria のサンプル（書き手は不明） | DiTiS を実行（バイト一致）、remaping を読解 | remaping 形（u16・Shift_JIS）のファイル |
 | DiTiS | DiTiS のコードを実行（新規シート・取り込んだシートともバイト一致） | — | 古い `{id, name}` 形のファイル |
@@ -121,7 +121,7 @@ TNZ は `cargo run --example convert -- scene.tnz out.xdts` で手元のシー�
 ### 限界
 
 - **TDTS**：仕様書が無く、実物は1枚（1シート1リビジョン、欄0にセル）です。リビジョン履歴と欄4の扱いは第三者の記述と手で組んだファイルだけに基づいていて、完全な準拠とは言えません。読む欄の中のフレームや `data` にある知らないキーは保ちません
-- **XDTS**：実物との照合は CLIP STUDIO PAINT EX の version 5 です。アプリケーションが書いた version 10 のファイルは `tests/data/` にありません。version 11 の読み方は DiTiS 初期版のソースを読んだもので、そのコードが書いたファイルとはまだ突き合わせていません
+- **XDTS**：実物との照合は CLIP STUDIO PAINT EX 5.1.5 の書き出し（version 5、カメラワーク欄あり）です。アプリケーションが書いた version 10 のファイルは `tests/data/` にありません（5.1.5 はカメラ位置があっても 5 と書きます）。version 11 の読み方は DiTiS 初期版のソースを読んだもので、そのコードが書いたファイルとはまだ突き合わせていません
 - **STS**：元のアプリケーションも、それが書いたと確かなファイルも手元に無く、元のアプリとの互換は remaping の実装を読んだことだけが根拠です。Shift_JIS は CP932 として読み、変換表は Python の `cp932` コーデックから生成したものです（`python3 tools/gen-cp932.py` で再生成して一致を確かめられます）。書き出す列名は UTF-8 なので、日本語の列名は元のアプリでは化けるはずです。256 コマ以上のシートは DiTiS では開けません
 - **DiTiS**：動かしたのは DiTiS の関数で、アプリそのもの（Tauri の画面やファイル I/O）ではありません。バイト単位の往復は、DiTiS の新規シートと XDTS から取り込んだシートの2つの形で確かめています。セルを変えた後の `data` はモデルから書き直すので、空のコマの `×` と `""` の区別はそこで失われます（DiTiS にとっては同じ）。台詞・カメラ欄と p1 の印は書きません
 - **TNZ**：OpenToonz を動かして書き出した XDTS との突き合わせはしていません。根拠はソースの読解と、OpenToonz 1.2.0 で保存されたサンプル3本です。Tahoma2D に固有の保存内容（暗黙のホールド、ストップフレーム、ループ）は解釈しません。セルマークは書き出しダイアログの既定の対応（`CellMarks::default()`）で読みますが、シートごとにマーク一覧を変えている場合は呼び出し側が対応を指定する必要があります。台詞列の並べ方は架空のサンプル1つに倣ったもので、CLIP STUDIO PAINT などで台詞として表示されるかは確かめていません。サブ Xsheet の中身、FPS、カメラは読みません。書き出しはしません
@@ -160,7 +160,7 @@ TVPaint のファイルの実物は見つかっていません。XDTS への出�
 ## 今後の開発項目
 
 - 上のチェックリストで得たファイルからの基準ファイルとテスト（TVPaint など。CSP のカメラワーク欄は `tests/csp_5_1_5.rs` で済み）
-- XDTS の書き出しで、CSP EX 5.1.5 に合わせるか決める：カメラ位置があっても version 5 にするか、キーの順と形（`timeTables` が先、字下げなし）を 5.1.5 のものにするか。`csp_v5.xdts` の元のシートを書いた版が分かれば決めやすい
+- `csp_v5.xdts` の元のシートを書いた CSP の版を確かめる。版によって書き出しの形が違うのか、OS などで違うのかが分かれば、書き出しを版ごとに選べるようにするかを決められる
 - TNZ の FPS：`<output name="main"><fps>` から読めるが、共通モデルに置き場所が無い。DiTiS の `fps` と合わせて、モデルに持たせるかを決める
 - Tahoma2D の暗黙のホールド・ストップフレーム・ループの解釈（実物のシーンを得てから）
 - **CLI**：`examples/convert` は変換と失われるものの表示まで。形式の判別・内容の表示・比較・JSON での出力を持つ CLI を作るなら、コアの依存ゼロを保つため別クレートにする

@@ -104,7 +104,7 @@ pub type   Extra       = Vec<(String, json::Value)>;
 
 つまり 2022年版は 2018年版の `version` を `[5, 10]` に広げ、カメラワーク欄の `values` を「指示だけ」から「指示＋数値6つ」にしたものです。
 
-したがって version は選ぶものではなく**結果**で、`xdts::version()` がシートから読み取ります。カメラ位置が入っていれば 10、そうでなければ 5 です。新しい形式を必要としないシートを、古い形式しか読めないリーダーから読めなくしないためです。読み込みは両方を受け付け、知らない version も拒否しません。
+ただし書き出しは、カメラ位置があっても **version 5** です。CLIP STUDIO PAINT EX 5.1.5 が、カメラ位置の入ったファイルを `"version": 5` で書き出すためです（`tests/data/csp_5_1_5_camera.xdts`）。形式を作ったアプリケーションと同じ書き方にし、すべてのリーダーが持つ version にそろえています（`xdts::version()` は常に 5 を返します）。読み込みは両方を受け付け、知らない version も拒否しません。
 
 **version 11 は公式の version ではありません。** 公式のダウンロードページ（[celsys.com/xdts](https://www.celsys.com/xdts/)）が配っているのは今も 2022-12-06 版の仕様書（PDF の更新日 2022-12-05）で、そのスキーマは `"enum": [5, 10]` です。`XDTSFileFormat_ver11_*.pdf` は存在しません（404）。CLIP STUDIO PAINT のリリースノートにも XDTS の version を上げたという記述はありません。公開されている中で 11 を書いていたのは **DiTiS の初期版**（コミット `295b38e`〜`cef38d4` の前、2026-02〜10）だけで、DiTiS 自身の FORMATS.md も今は「DiTiS 独自の 11」と呼んで 5 / 10 に直しています。その版はセルに DiTiS 自身の記号（`×` `○` `●` `-`）をそのまま書き、値のある全コマに変化点を置いていました。そこで version 11 のファイルは **DiTiS がそう書いた意味で**読みます（記号は対応するシンボルに、直前と同じ値を繰り返すだけのコマは変化点にしない。`xdts::DITIS_11`）。いまの DiTiS も、そのファイルを書き出し直すときに同じ変換をします（`encodeTimesheetValue`）。それ以外の version は書かれたとおりに読みます。
 
@@ -127,7 +127,7 @@ let cell = Cell::marked("1", [OPTION_KEYFRAME]);
 
 セルの `data[]` に `options` 配列として入り、ドキュメント直下に `subversion: "p1"` が付きます。**どちらも公開スキーマには無いキーです**。そこで version と同じ扱いにしています——マークが1つも無ければどちらのキーも書かず、出力は公式仕様そのままです。マークが1つでもあれば、ファイルはどの拡張がそれを書いたのかを名乗る必要があります。`xdts::subversion()` がそれを判断します。
 
-これは OpenToonz 本体が読み書きしているキーで（セルマークの保存先です。OpenToonz のコミット `2ab05f88`、2024-12-23）、推測ではありません。ただし OpenToonz 自身は version 5 しか書かないので、p1 と version 10 は無関係です。両方を持つシートは version 10 と `subversion: "p1"` を同時に書きます。**Tahoma2D の XDTS 入出力は p1 を取り込む前の版**（最後の取り込みが 2024-02-02）で、`options` も `subversion` も読み書きしません。
+これは OpenToonz 本体が読み書きしているキーで（セルマークの保存先です。OpenToonz のコミット `2ab05f88`、2024-12-23）、推測ではありません。p1 とカメラ位置は無関係で、両方を持つシートは version 5 と `subversion: "p1"` を書きます。**Tahoma2D の XDTS 入出力は p1 を取り込む前の版**（最後の取り込みが 2024-02-02）で、`options` も `subversion` も読み書きしません。
 
 マークは絵の番号と同じ変化点に付くので、同じ番号に別のマークを付けること、同じ絵をもう一度指定すること、マークの付いていない値と並べることのどれも、そのまま往復します（`tests/p1.rs`）。知らない `options` の値も文字列として保ちます。どのコマを原画・中割参考・中割指示とみなすか（たとえば CLIP STUDIO PAINT の中割ラベルとセル指定の組み合わせから判定する処理）は、このクレートではなく呼び出し側の仕事です。このクレートは判定の結果を `OPTION_KEYFRAME` / `OPTION_REFERENCEFRAME` / `TICK_1` として正しく保つ側です。
 
@@ -135,22 +135,24 @@ TDTS には書き出しません。TDTS は別の形式で、東映 DTS がこ�
 
 ## キーの順序
 
-キーは**ファイルが持っている順**に書きます。これはアルファベット順でも仕様書のプロパティ順でもありません。
+キーは**アプリケーションのファイルが持っている順**に書きます。これはアルファベット順でも仕様書のプロパティ順でもありません。
 
-| | XDTS（クリスタの順） | TDTS（アルファベット順） |
+| | XDTS（CLIP STUDIO PAINT EX 5.1.5 の順） | TDTS（アルファベット順） |
 |---|---|---|
-| 直下 | `version`, `header`, `timeTables` | `timeSheets`, `version` |
-| `timeTables[]` | `name`, `duration`, `timeTableHeaders`, `fields` | `color`, `direction`, `duration`, `fields`, … |
-| `fields[]` | `fieldId`, `tracks` | `fieldId`, `tracks` |
+| 直下 | `timeTables`, `version`, `header` | `timeSheets`, `version` |
+| `timeTables[]` | `duration`, `fields`, `name`, `timeTableHeaders` | `color`, `direction`, `duration`, `fields`, … |
+| `fields[]` | `tracks`, `fieldId` | `fieldId`, `tracks` |
 | `tracks[]` | `trackNo`, `frames` | `frames`, `trackNo` |
-| `frames[]` | `frame`, `data` | `data`, `frame` |
-| `timeTableHeaders[]` | `fieldId`, `names` | `fieldId`, `names` |
+| `frames[]` | `data`, `frame` | `data`, `frame` |
+| `timeTableHeaders[]` | `names`, `fieldId` | `fieldId`, `names` |
 
-XDTS は**番号が先で、それが数える中身が後**です（`trackNo` → `frames`、`frame` → `data`）。TDTS は全体がアルファベット順なので、その2つは逆になります。`fieldId` はどちらも先頭です——クリスタの順がそうで、かつアルファベット順でも `fieldId` が先に来るからで、ここだけは2つの形式が一致します。
+XDTS の書き出しの形も 5.1.5 と同じです。キーと要素を1行に1つずつ、字下げなし、コロンの後に空白なし、閉じ括弧の後に改行なしで書きます（`WriteOptions::pretty`、既定）。`pretty: false` は1行にまとめます。
 
-JSON にとっては無意味な差ですが、アプリケーションが保存したシートと diff が取れないファイルは信用しにくくなります。根拠はそれぞれ**実際のアプリケーションが書いたファイル1つ**です——TDTS は東映 DTS が保存したシート、XDTS は CLIP STUDIO PAINT EX が書き出したシートで、どちらも**バイト単位で一致**することを `tests/data/saved_v10.tdts` と `tests/data/csp_v5.xdts` に対して検証しています。
+JSON にとっては無意味な差ですが、アプリケーションが保存したシートと diff が取れないファイルは信用しにくくなります。根拠は**実際のアプリケーションが書いたファイル**です——TDTS は東映 DTS が保存したシート（`tests/data/saved_v10.tdts`）、XDTS は CLIP STUDIO PAINT EX 5.1.5 が架空のキャンバスから書き出した3枚（`tests/data/csp_5_1_5_*.xdts`）で、どれも読んで書き戻すと**バイト単位で一致**することを検証しています。
 
-`tests/data/synthetic_v5.xdts` は**この根拠ではありません**。別のエディタが書いた架空のサンプルで、キーの並びはクリスタのものと違います。これを XDTS の並びの根拠として読んだために、このクレートは一度 XDTS をアルファベット順で書いていました——それは TDTS の癖で、XDTS の癖ではありませんでした。`synthetic_v7.tdts` が `showHeaderDummy` という保存シートに無いキーを持っているのと同じ話で、エディタの出力はその形式の根拠にはなりません。
+`tests/data/csp_v5.xdts` は、それより前の書き出し（制作シートから取った、版の記録が無いもの）の順と形です。`version`, `header`, `timeTables` の順で、番号が中身より先、字下げ2です。今も読みますが、書き出しはこれに合わせていません。
+
+`tests/data/synthetic_v5.xdts` は別のエディタが書いた架空のサンプルで、根拠にはしていません。キーの並びはたまたま 5.1.5 と同じですが、それを示すのはアプリケーションのファイルです。`synthetic_v7.tdts` が `showHeaderDummy` という保存シートに無いキーを持っているように、エディタの出力はその形式の根拠にはなりません。
 
 ## 2つの形式の違い
 

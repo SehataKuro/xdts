@@ -17,7 +17,7 @@ tests/data/synthetic_v7.tdts, tests/data/synthetic_v5.xdts
   synthetic_v7.tdts spells one key `showHeaderDummy` where a sheet saved by
   the application has `showHeadDummy`. They are fixtures for reading.
   Neither is a key-order reference: tests/data/saved_v10.tdts is that for
-  TDTS and tests/data/csp_v5.xdts is that for XDTS.
+  TDTS and tests/data/csp_5_1_5_*.xdts are that for XDTS.
 
   Copyright (c) 2026 lunafuse
   https://github.com/lunafuse/vdts-editor
@@ -37,9 +37,9 @@ tests/data/saved_v10.tdts
 
 tests/data/csp_v5.xdts
 
-  Written by this crate, and the reference for what a sheet exported by
-  CLIP STUDIO PAINT EX looks like. Its key order, indent and line endings
-  were checked against such a sheet, byte for byte; the sheet itself was
+  Written by this crate, in the shape of a sheet exported by an earlier
+  CLIP STUDIO PAINT EX (which version is not recorded). Its key order,
+  indent and line endings were checked against such a sheet, byte for byte; the sheet itself was
   production work and is not here, and none of its contents are — the cut
   number, the column names, the cell numbers and the timing in this file
   are invented.
@@ -55,7 +55,8 @@ tests/data/csp_5_1_5_camera2.xdts
   24-frame timeline, two cell folders with numbered blank cels, and a 2D
   camera folder with made-up keys and range labels. No production sheet was
   opened. camera and camera2 differ only in a second range label on the
-  camera; nocamera is camera with the camera folder hidden.
+  camera; nocamera is camera with the camera folder hidden. These are the
+  reference for how this crate writes XDTS.
 
 ---
 

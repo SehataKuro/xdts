@@ -17,6 +17,9 @@
 //! every one of those frames, with the camera interpolated between keys; and
 //! this version writes `"version": 5` even when the camera position is in
 //! the file, where the 2022 specification has 10 for that.
+//!
+//! They are also the XDTS writer's reference: each is written back byte for
+//! byte, keys, layout and all.
 
 use xdts::{xdts as x, Format, Sheet, WriteOptions, HYPHEN, NULL_CELL, TICK_1, TICK_2};
 
@@ -164,11 +167,10 @@ fn inside_a_label_every_frame_has_the_camera_where_it_is() {
     assert!(steps[0] < steps[5] && steps[11] < steps[5], "{steps:?}");
 }
 
-/// The application says version 5 with the camera position in the file.
-/// The 2022 specification gives the position to version 10 and this crate
-/// writes 10 for such a sheet; CLIP STUDIO PAINT EX 5.1.5 does not. Both
-/// are read the same way, so this is about what to write, and it is recorded
-/// here rather than decided.
+/// The application says version 5 with the camera position in the file,
+/// where the 2022 specification gives the position to version 10. This
+/// crate writes 5 too, so that a sheet from here says what one from the
+/// application says.
 #[test]
 fn the_application_writes_version_5_with_a_camera_position() {
     for name in ["csp_5_1_5_camera.xdts", "csp_5_1_5_camera2.xdts"] {
@@ -178,7 +180,23 @@ fn the_application_writes_version_5_with_a_camera_position() {
             Some(5.0),
             "{name}"
         );
-        assert!(read(name).tables[0].camera.has_extra_values(), "{name}");
+        let s = read(name);
+        assert!(s.tables[0].camera.has_extra_values(), "{name}");
+        assert_eq!(x::version(&s), 5, "{name}");
+    }
+}
+
+/// Read and written again, each file is the file the application exported:
+/// the same bytes, with the keys in its order, one to a line, no indent, no
+/// space after a colon and no newline at the end.
+#[test]
+fn each_file_is_written_back_byte_for_byte() {
+    for name in ALL {
+        assert_eq!(
+            x::to_string(&read(name), &WriteOptions::default()),
+            fixture(name),
+            "{name} is not what CLIP STUDIO PAINT EX wrote"
+        );
     }
 }
 

@@ -249,7 +249,7 @@ fn a_scene_reads_as_opentoonz_exports_it() {
     assert_eq!(back.tables[0].tracks, t.tracks);
     assert_eq!(back.tables[0].dialogue, t.dialogue);
     // The key and reference marks are p1's, and the file says so.
-    assert!(x.contains("\"subversion\": \"p1\""));
+    assert!(x.contains("\"subversion\":\"p1\""));
 }
 
 #[test]

@@ -29,6 +29,11 @@
 - `xdts::time_table_from_value` が `Result` を返します（`MAX_FRAMES` を超えるコマは `Error::Parse`）
 - `MAX_FRAMES` を超える長さ・コマ番号を持つファイルは、どの形式でも `Error::Parse` になります
 - TNZ：サウンド列が列を占め、末尾の名前のない列も中身があれば残るので、列の数と番号が変わることがあります
+- XDTS の書き出しを CLIP STUDIO PAINT EX 5.1.5 の書き出しに合わせました（`tests/data/csp_5_1_5_*.xdts` とバイト一致）
+  - **version**：カメラ位置があっても 5 を書きます（以前は 10）。`xdts::version()` は常に `xdts::VERSION` を返します。5.1.5 がカメラ位置入りのファイルを version 5 で書き出すためです
+  - **キーの順**：`timeTables`, `version`, `header`。時間表は `duration`, `fields`, `name`, `timeTableHeaders`。欄・ヘッダ・コマは中身が先（`tracks` → `fieldId`、`names` → `fieldId`、`data` → `frame`）、トラックは `trackNo` → `frames`
+  - **形**：`WriteOptions::pretty`（既定）は、キーと要素を1行に1つ、字下げなし、コロンの後に空白なし。ファイルの末尾に改行を付けません（`pretty: false` も同じ）
+  - `json::Value::to_lines` を追加しました（この形で書く）
 
 ## 0.2.0
 

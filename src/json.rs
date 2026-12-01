@@ -113,7 +113,31 @@ impl Value {
     /// it is only reproduced byte for byte that way.
     pub fn to_pretty_indent(&self, width: usize) -> String {
         let mut s = String::new();
-        write_value(&mut s, self, 0, Some(width));
+        write_value(
+            &mut s,
+            self,
+            0,
+            Some(Layout {
+                width,
+                colon_space: true,
+            }),
+        );
+        s
+    }
+
+    /// One key or element to a line, with no indent and no space after the
+    /// colon: how CLIP STUDIO PAINT EX 5.1.5 exports XDTS.
+    pub fn to_lines(&self) -> String {
+        let mut s = String::new();
+        write_value(
+            &mut s,
+            self,
+            0,
+            Some(Layout {
+                width: 0,
+                colon_space: false,
+            }),
+        );
         s
     }
 
@@ -204,7 +228,16 @@ fn indent(out: &mut String, n: usize, width: usize) {
     }
 }
 
-fn write_value(out: &mut String, v: &Value, depth: usize, pretty: Option<usize>) {
+/// How a document laid out over several lines is laid out.
+#[derive(Clone, Copy)]
+struct Layout {
+    /// Spaces to a level of nesting.
+    width: usize,
+    /// Whether a space follows the colon after a key.
+    colon_space: bool,
+}
+
+fn write_value(out: &mut String, v: &Value, depth: usize, pretty: Option<Layout>) {
     match v {
         Value::Null => out.push_str("null"),
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
@@ -213,7 +246,7 @@ fn write_value(out: &mut String, v: &Value, depth: usize, pretty: Option<usize>)
         Value::Array(a) => {
             // The applications put every element on its own line, however
             // small; a saved sheet is matched byte for byte only this way.
-            let Some(width) = pretty.filter(|_| !a.is_empty()) else {
+            let Some(Layout { width, .. }) = pretty.filter(|_| !a.is_empty()) else {
                 out.push('[');
                 for (i, x) in a.iter().enumerate() {
                     if i > 0 {
@@ -245,9 +278,9 @@ fn write_value(out: &mut String, v: &Value, depth: usize, pretty: Option<usize>)
             // saved sheet is exactly that.
             if m.is_empty() {
                 out.push('{');
-                if let Some(width) = pretty {
+                if let Some(p) = pretty {
                     out.push('\n');
-                    indent(out, depth, width);
+                    indent(out, depth, p.width);
                 }
                 out.push('}');
                 return;
@@ -257,12 +290,12 @@ fn write_value(out: &mut String, v: &Value, depth: usize, pretty: Option<usize>)
                 out.push('\n');
             }
             for (i, (k, x)) in m.iter().enumerate() {
-                if let Some(width) = pretty {
-                    indent(out, depth + 1, width);
+                if let Some(p) = pretty {
+                    indent(out, depth + 1, p.width);
                 }
                 escape(out, k);
                 out.push(':');
-                if pretty.is_some() {
+                if pretty.is_some_and(|p| p.colon_space) {
                     out.push(' ');
                 }
                 write_value(out, x, depth + 1, pretty);
@@ -273,8 +306,8 @@ fn write_value(out: &mut String, v: &Value, depth: usize, pretty: Option<usize>)
                     out.push('\n');
                 }
             }
-            if let Some(width) = pretty {
-                indent(out, depth, width);
+            if let Some(p) = pretty {
+                indent(out, depth, p.width);
             }
             out.push('}');
         }

@@ -6,22 +6,18 @@
 //! `tests/data/saved_v10.tdts` is the shape of a sheet the 東映 digital
 //! timesheet itself saved, checked against a real one key for key and byte
 //! for byte and holding none of its contents (see NOTICE), and it is the TDTS
-//! reference. `csp_v5.xdts` is the same thing for XDTS: the key order and
-//! layout of a sheet CLIP STUDIO PAINT EX exported, with invented contents,
-//! and the XDTS reference.
+//! reference. For XDTS the reference is `csp_5_1_5_*.xdts`, three sheets
+//! CLIP STUDIO PAINT EX 5.1.5 exported from an invented canvas, unchanged
+//! (`tests/csp_5_1_5.rs` reads them and writes each back byte for byte).
+//! `csp_v5.xdts` has the order and layout of an earlier export, taken from a
+//! production sheet; it is read, and no longer what the writer matches.
 //!
 //! `synthetic_v7.tdts` and `synthetic_v5.xdts` are another editor's invented
 //! samples (MIT; see NOTICE). They are read here, and their *keys* are worth
-//! checking against, but neither is a reference for key order: following the
-//! TDTS one is how this crate came to write a key no saved sheet has.
-//!
-//! The XDTS one's key order turned out to be one an application does write:
-//! CLIP STUDIO PAINT EX 5.1.5 exports `timeTables`, `version`, `header`,
-//! `tracks` before `fieldId`, `data` before `frame`, every key on its own
-//! line with no indent (`csp_5_1_5_*.xdts`, read in `tests/csp_5_1_5.rs`).
-//! The production sheet behind `csp_v5.xdts` has the other order and a
-//! two-space indent, and which application version wrote it is not recorded.
-//! The writer keeps to `csp_v5.xdts`, and the tests below hold it there.
+//! checking against, but neither is a reference: following the TDTS one is
+//! how this crate came to write a key no saved sheet has. The XDTS one's key
+//! order happens to be the one CLIP STUDIO PAINT EX 5.1.5 exports, but it is
+//! the application's files that say so.
 
 use xdts::{
     json, tdts, xdts as x, Cell, Field, Process, Sheet, TimeTable, Track, ValueTrack, Work,
@@ -67,7 +63,7 @@ fn sample() -> Sheet {
 }
 
 /// The same sheet with a line and a camera move, the camera move carrying the
-/// position that only version 10 has room for.
+/// position that the 2022 specification gave to version 10.
 fn sample_with_camera() -> Sheet {
     let mut s = sample();
     let t = &mut s.tables[0];
@@ -374,20 +370,20 @@ fn compact_output_is_the_same_document() {
 #[test]
 fn a_sheet_without_a_camera_is_still_version_5() {
     let text = x::to_string(&sample(), &WriteOptions::default());
-    assert!(text.contains("\"version\": 5"), "not version 5");
+    assert!(text.contains("\"version\":5"), "not version 5");
     assert_eq!(x::version(&sample()), 5);
 }
 
-/// The 2022 specification widened `version` to [5, 10] and grew the
-/// camerawork field's values from the direction alone to the direction plus
-/// the camera position. A sheet that uses the position is therefore a version
-/// 10 sheet, and saying 5 would be a lie about what is inside.
+/// The 2022 specification widened `version` to [5, 10] and gave the camera
+/// position to 10, but CLIP STUDIO PAINT EX 5.1.5 exports the position under
+/// `"version": 5` (`csp_5_1_5_camera.xdts`), and this crate writes what the
+/// application writes. All seven values still go out and come back.
 #[test]
-fn camera_coordinates_make_it_version_10() {
+fn a_camera_position_is_written_as_version_5() {
     let s = sample_with_camera();
-    assert_eq!(x::version(&s), 10);
+    assert_eq!(x::version(&s), 5);
     let text = x::to_string(&s, &WriteOptions::default());
-    assert!(text.contains("\"version\": 10"), "not version 10");
+    assert!(text.contains("\"version\":5"), "not version 5");
 
     let back = x::from_str(&text).unwrap();
     assert_eq!(back.tables[0].camera, s.tables[0].camera);
@@ -499,14 +495,14 @@ fn a_marked_drawing_makes_it_p1() {
     let s = sample_with_marks();
     assert_eq!(x::subversion(&s), Some("p1"));
     let text = x::to_string(&s, &WriteOptions::default());
-    assert!(text.contains("\"subversion\": \"p1\""), "no subversion");
+    assert!(text.contains("\"subversion\":\"p1\""), "no subversion");
     // Every array element is on its own line, as the applications write
     // them, so the key and its value are looked for apart.
-    assert!(text.contains("\"options\": ["), "no options");
+    assert!(text.contains("\"options\":["), "no options");
     assert!(text.contains(OPTION_KEYFRAME), "no keyframe mark");
     // The version is still the published one: p1 and version 10 are
     // unrelated, and a marked sheet with no camera needs nothing from 2022.
-    assert!(text.contains("\"version\": 5"), "not version 5");
+    assert!(text.contains("\"version\":5"), "not version 5");
 
     let back = x::from_str(&text).unwrap();
     assert_eq!(back.tables[0].tracks, s.tables[0].tracks);
@@ -920,25 +916,22 @@ fn a_saved_sheet_is_written_back_byte_for_byte() {
     assert_eq!(again, text, "a saved sheet did not survive this crate");
 }
 
-/// The keys of an XDTS file go in the order the files have them, which is
-/// not alphabetical and not the order the specification lists the properties
-/// in: `version`, `header`, `timeTables`, with the number that identifies a
-/// track or a frame before the contents it numbers.
+/// The keys of an XDTS file go in the order the application exports them,
+/// which is not alphabetical and not the order the specification lists the
+/// properties in: `timeTables`, `version`, `header`, with the contents of a
+/// field, a header entry or a frame before the number that identifies it,
+/// but `trackNo` before `frames`.
 ///
-/// The witness is `csp_v5.xdts`, which is a sheet CLIP STUDIO PAINT EX
-/// exported. `synthetic_v5.xdts` is deliberately not the witness here. It is
-/// another editor's invented file, it has a different order, and taking it
-/// for one is how this crate came to write XDTS with its keys alphabetically
-/// — which is TDTS's habit, not XDTS's. An application that reads XDTS is
-/// worth more as evidence about XDTS than an editor that writes it.
-///
-/// That other order is not only the editor's, though: CLIP STUDIO PAINT EX
-/// 5.1.5 exports it too (`csp_5_1_5_*.xdts`). Two exports from the same
-/// application disagree, and this test holds the writer to the older one.
+/// The witness is `csp_5_1_5_camera.xdts`, which CLIP STUDIO PAINT EX 5.1.5
+/// exported, camerawork field and all. `csp_v5.xdts` has another order, from
+/// an earlier export; see `src/xdts.rs`.
 #[test]
 fn xdts_keys_are_in_the_order_the_files_have_them() {
-    let mine = order_of(&x::to_string(&sample(), &WriteOptions::default()));
-    let theirs = order_of(&fixture("csp_v5.xdts"));
+    let mine = order_of(&x::to_string(
+        &sample_with_camera(),
+        &WriteOptions::default(),
+    ));
+    let theirs = order_of(&fixture("csp_5_1_5_camera.xdts"));
     for (path, keys) in &theirs {
         let ours = mine
             .iter()
@@ -954,33 +947,41 @@ fn xdts_keys_are_in_the_order_the_files_have_them() {
 
 /// And the whole file, byte for byte, not just the order of the keys.
 ///
-/// This is the XDTS half of what `saved_v10.tdts` does for TDTS. `csp_v5.xdts`
-/// was taken from a sheet CLIP STUDIO PAINT EX exported — this writer
-/// reproduced that 5,393-byte sheet exactly — but that sheet was production
-/// work, so the fixture is a sheet of the same shape (one timeline, two cell
-/// columns) with a made-up cut number and timing.
+/// This is the XDTS half of what `saved_v10.tdts` does for TDTS: a sheet
+/// built in this crate's model, with what was put on the timeline in CLIP
+/// STUDIO PAINT EX 5.1.5, is written as the file the application exported
+/// from it, `csp_5_1_5_nocamera.xdts`. (`tests/csp_5_1_5.rs` does the same
+/// for all three of its files by reading them and writing them back.)
 #[test]
 fn xdts_is_written_the_way_clip_studio_paint_writes_it() {
+    let cells = |a: &[(usize, &str)]| Track {
+        frames: a.iter().map(|(f, v)| (*f, (*v).into())).collect(),
+    };
     let sheet = Sheet {
-        cut: "7".into(),
-        scene: "2".into(),
+        cut: "1".into(),
+        scene: "1".into(),
         tables: vec![TimeTable {
             name: "タイムライン1".into(),
-            duration: 48,
-            columns: vec!["A".into(), "Amask".into()],
+            duration: 24,
+            columns: vec!["アニメーションフォルダー".into(), "フォルダー 1".into()],
             tracks: vec![
-                Track {
-                    frames: vec![
-                        (0, "1".into()),
-                        (6, "2".into()),
-                        (12, "3".into()),
-                        (24, "4".into()),
-                        (48, xdts::NULL_CELL.into()),
-                    ],
-                },
-                Track {
-                    frames: vec![(0, xdts::NULL_CELL.into())],
-                },
+                cells(&[
+                    (0, "1"),
+                    (6, "2"),
+                    (8, xdts::TICK_1),
+                    (12, xdts::NULL_CELL),
+                    (14, "1"),
+                    (16, "1"),
+                    (18, "3"),
+                    (20, xdts::TICK_2),
+                    (24, xdts::NULL_CELL),
+                ]),
+                cells(&[
+                    (0, xdts::NULL_CELL),
+                    (6, "1"),
+                    (12, "2"),
+                    (24, xdts::NULL_CELL),
+                ]),
             ],
             ..TimeTable::default()
         }],
@@ -988,15 +989,15 @@ fn xdts_is_written_the_way_clip_studio_paint_writes_it() {
     };
     assert_eq!(
         x::to_string(&sheet, &WriteOptions::default()),
-        fixture("csp_v5.xdts"),
+        fixture("csp_5_1_5_nocamera.xdts"),
         "this is not what CLIP STUDIO PAINT EX would have written"
     );
 }
 
-/// And it reads back, so the order is not something only this writer
-/// understands.
+/// A sheet in the earlier export's order and layout, `csp_v5.xdts`, is still
+/// read, and written again it is the same sheet in the current layout.
 #[test]
-fn the_clip_studio_paint_sheet_survives_being_rewritten() {
+fn the_earlier_clip_studio_paint_sheet_is_still_read() {
     let s = x::from_str(&fixture("csp_v5.xdts")).expect("xdts");
     assert_eq!((s.cut.as_str(), s.scene.as_str()), ("7", "2"));
     let t = &s.tables[0];
@@ -1005,10 +1006,8 @@ fn the_clip_studio_paint_sheet_survives_being_rewritten() {
     assert_eq!(t.columns, ["A", "Amask"]);
     assert_eq!(t.tracks.len(), 2);
     assert_eq!(t.tracks[0].value_at(12).unwrap(), "3");
-    assert_eq!(
-        x::to_string(&s, &WriteOptions::default()),
-        fixture("csp_v5.xdts")
-    );
+    let again = x::from_str(&x::to_string(&s, &WriteOptions::default())).unwrap();
+    assert_eq!(again.tables, s.tables);
 }
 
 /// TDTS puts its keys the other way round, and that is not a guess either:
@@ -1295,11 +1294,11 @@ fn keys_this_crate_does_not_know_come_back_where_they_were() {
 #[test]
 fn xdts_keeps_keys_it_does_not_know() {
     let mut text = x::to_string(&sample(), &WriteOptions::default());
-    text = text.replacen("\"version\": 5", "\"version\": 5,\n  \"tool\": \"x\"", 1);
-    text = text.replacen("\"scene\": \"3\"", "\"scene\": \"3\",\n    \"take\": 2", 1);
+    text = text.replacen("\"version\":5", "\"version\":5,\n\"tool\":\"x\"", 1);
+    text = text.replacen("\"scene\":\"3\"", "\"scene\":\"3\",\n\"take\":2", 1);
     text = text.replacen(
-        "\"name\": \"cut012\"",
-        "\"name\": \"cut012\",\n      \"rate\": 24",
+        "\"name\":\"cut012\"",
+        "\"name\":\"cut012\",\n\"rate\":24",
         1,
     );
 
@@ -1326,11 +1325,12 @@ fn a_kept_key_stays_in_its_own_format() {
     assert!(tdts::to_string(&seven, &WriteOptions::default()).contains("\"books\""));
 
     let text = x::to_string(&sample(), &WriteOptions::default()).replacen(
-        "\"name\": \"cut012\"",
-        "\"name\": \"cut012\",\n      \"rate\": 24",
+        "\"name\":\"cut012\"",
+        "\"name\":\"cut012\",\n\"rate\":24",
         1,
     );
     let s = x::from_str(&text).unwrap();
+    assert!(s.tables[0].extra.iter().any(|(k, _)| k == "rate"));
     assert!(!tdts::to_string(&s, &WriteOptions::default()).contains("rate"));
 }
 
@@ -1339,13 +1339,13 @@ fn a_kept_key_stays_in_its_own_format() {
 #[test]
 fn a_key_the_other_format_models_is_kept_as_well() {
     let text = x::to_string(&sample(), &WriteOptions::default()).replacen(
-        "\"name\": \"cut012\"",
-        "\"name\": \"cut012\",\n      \"direction\": \"PAN\"",
+        "\"name\":\"cut012\"",
+        "\"name\":\"cut012\",\n\"direction\":\"PAN\"",
         1,
     );
     let s = x::from_str(&text).unwrap();
     assert_eq!(s.tables[0].direction, "PAN");
-    assert!(x::to_string(&s, &WriteOptions::default()).contains("\"direction\": \"PAN\""));
+    assert!(x::to_string(&s, &WriteOptions::default()).contains("\"direction\":\"PAN\""));
 }
 
 /// XDTS "version 11" is what DiTiS's first releases wrote (295b38e to
@@ -1402,7 +1402,7 @@ fn version_11_is_read_as_ditis_wrote_it() {
 
     // Written again it is a published version, and the same sheet.
     let again = x::to_string(&s, &WriteOptions::default());
-    assert!(again.contains("\"version\": 5"));
+    assert!(again.contains("\"version\":5"));
     assert_eq!(x::from_str(&again).unwrap().tables[0].tracks, t.tracks);
 
     // Another version is read as written: × is only DiTiS's in version 11.
