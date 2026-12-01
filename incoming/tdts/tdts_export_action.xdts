@@ -1,0 +1,258 @@
+exchangeDigitalTimeSheet Save Data
+{
+    "free": {
+    },
+    "timeTables": [
+        {
+            "duration": 88,
+            "fields": [
+                {
+                    "fieldId": 0,
+                    "tracks": [
+                        {
+                            "frames": [
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "1"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 0
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "2"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 9
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "3"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 12
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "4"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 15
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "5"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 18
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "6"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 21
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "7"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 24
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "8"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 27
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "9"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 30
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "10"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 34
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "11"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 37
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "12"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 41
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "13"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 44
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "14"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 48
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "15"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 52
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "SYMBOL_NULL_CELL"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 120
+                                }
+                            ],
+                            "trackNo": 0
+                        },
+                        {
+                            "frames": [
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "SYMBOL_NULL_CELL"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 0
+                                }
+                            ],
+                            "trackNo": 1
+                        }
+                    ]
+                }
+            ],
+            "footDummykomas": 48,
+            "headDummykomas": 24,
+            "name": "タイムライン1",
+            "timeTableHeaders": [
+                {
+                    "fieldId": 0,
+                    "names": [
+                        "A",
+                        "Amask"
+                    ]
+                },
+                {
+                    "fieldId": 3,
+                    "names": [
+                        "S1",
+                        "S2"
+                    ]
+                },
+                {
+                    "fieldId": 5,
+                    "names": [
+                        "CAM1",
+                        "CAM2"
+                    ]
+                }
+            ]
+        }
+    ],
+    "version": 10
+}

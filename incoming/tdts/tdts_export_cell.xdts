@@ -1,0 +1,96 @@
+exchangeDigitalTimeSheet Save Data
+{
+    "free": {
+    },
+    "timeTables": [
+        {
+            "comas": null,
+            "duration": 88,
+            "fields": [
+                {
+                    "fieldId": 0,
+                    "tracks": [
+                        {
+                            "frames": [
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "a0001"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 0
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "a0002"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 6
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "a0003"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 12
+                                }
+                            ],
+                            "trackNo": 0
+                        }
+                    ]
+                }
+            ],
+            "footDummykomas": 48,
+            "headDummykomas": 24,
+            "komas": null,
+            "name": "タイムライン1",
+            "tableHeader": null,
+            "tableHeaders": null,
+            "timeLineHeaders": null,
+            "timeTableData": null,
+            "timeTableHeaders": [
+                {
+                    "fieldId": 3,
+                    "names": [
+                        "S1",
+                        "S2"
+                    ]
+                },
+                {
+                    "fieldId": 0,
+                    "names": [
+                        "a",
+                        "b",
+                        "c",
+                        "d",
+                        "e",
+                        "f",
+                        "g"
+                    ]
+                },
+                {
+                    "fieldId": 5,
+                    "names": [
+                        "CAM1",
+                        "CAM2"
+                    ]
+                }
+            ]
+        }
+    ],
+    "version": 10
+}

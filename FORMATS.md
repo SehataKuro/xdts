@@ -43,6 +43,15 @@
 - **実物**：東映アニメーション デジタルタイムシートが保存したシート1枚（version 10）。リポジトリには入れず、同じ形で中身を架空にした `tests/data/saved_v10.tdts` を基準にしている
 - 動画欄（CELL欄）の存在：上の CSP Ver.1.13.0 のリリースノート（公式）
 - **第三者実装**：DiTiS の [FORMATS.md](https://github.com/MisakiAkatsuki/ditis/blob/main/FORMATS.md) が参照する [remaping の lib_TDTS.js](https://github.com/kiyo-nekomataya/remaping/blob/master/www/nas/lib/lib_TDTS.js)。リビジョン履歴と、CELL 欄が欄4であることはこれによる。公式仕様ではない。DiTiS の FORMATS.md が TDTS の version に挙げる 11 は、DiTiS 初期版自身の出力と考えられる（上記）
+- **実物（東映 DTS v2.45.0、Windows）**：架空のシートを保存・書き出したものを `incoming/tdts/` に置いた（issue #14）。分かったこと：
+  - `timeTableHeaders` には欄0〜5 が常に並ぶ。0 = ACTION（`A`, `Amask`）、1・2 = 画面に無し（名前は空）、3 = SOUND（`S1`, `S2`）、**4 = CELL（動画欄、`a`〜`g`）**、5 = CAM（`1`, `2`）。**欄4 が CELL であることを実物で確かめた**。ACTION と CELL の両方に値があるシートは欄0 と欄4 の2つの `fields` 要素になる
+  - **XDTS に書き出すと、ACTION 欄・CELL 欄のどちらを書き出しても中身は `fieldId` 0 になる**。`timeTableHeaders` には欄0・3・5 が残り、CAM の列名は `CAM1`, `CAM2` に変わる
+  - **TDTS の保存も XDTS の書き出しも `version` は 10**。10 は実際に使われている番号で、CSP が 5 を書いているのは古い CSP との互換のためという読みが強まる（ただし今回はカメラの値を入れたシートは作れていない）
+  - 整形は字下げ4・`": "`・末尾に改行あり・LF・BOM 無し。CSP の XDTS とは別物
+  - CSP に無いキー：直下の `free`、`timeTables[]` の `footDummykomas`・`headDummykomas`、`data[]` の `fontColorId`
+  - `workSlip` は `{ memo, processes[3]{assistant, chief, director, free, freeRole}, works[]{enable, tracks[]{artist, numberOfSheets}} }`。担当者は `artist`、枚数は `numberOfSheets`（値を入れた実物はまだ無い）
+  - **同じファイルに上書き保存しても `timeTables` は増えない**。複数になるのは [タイムシート]→[兼用カット追加] の兼用カットらしい
+  - このクレートは3枚とも読め、TDTS は書き戻すと**バイト一致**する
 
 ### STS（シラヘイタイムシート）
 
