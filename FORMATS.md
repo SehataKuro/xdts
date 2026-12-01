@@ -35,7 +35,7 @@
   - **CSP は XDTS のカメラ値（位置・拡大率・回転）を読み込みに使わない**（version によらない）。2D カメラフォルダーとトラックラベル（`FIX`・`PAN` と範囲）はできるが、位置などは新規カメラの初期値になり、書き出し直すと全コマが初期値になる。CSP にとって XDTS のカメラ値は書き出すだけのもの（リリースノートでは、東映デジタルタイムシートで確認・編集し After Effects に渡すためのもの）
   - したがってこのクレートが version 10 を書いても CSP 5.1.5 で困ることは無いが、10 にして得るものも無い。書き出しは CSP と同じ 5 のままにする
 - OpenToonz の XDTS 入出力：`toonz/sources/toonz/xdtsio.cpp`（下の TNZ と同じコミット）。書き出しは常に version 5（`Ver_2018_11_29`）。欄3・欄5は enum に定義があるだけで読み書きしない。p1 はコミット `2ab05f88`（2024-12-23）から
-- **version 11**：公開資料で 11 を書くのは [DiTiS](https://github.com/MisakiAkatsuki/ditis) の初期版だけ。初回コミット `295b38e`（2026-02-22）の `js/parsers.js` の `generateXdtsData` が `version: 11` を固定で書き、コミット `cef38d4`（2026-10-12）で直された。DiTiS の FORMATS.md は「既存DiTiSが書き出したversion 11」「DiTiS独自の11は5/10へ修正」と書いている。同じ初期版は TDTS にも `version: 11` を書いていた（同ファイルの `generateTdtsData`）。DiTiS 以外のアプリケーションが 11 を書くという資料は見つからなかった
+- **version 11**：公開資料で 11 を書くのは [DiTiS](https://github.com/MisakiAkatsuki/ditis) の初期版だけ。初回コミット `295b38e`（2026-02-22）の `js/parsers.js` の `generateXdtsData` が `version: 11` を固定で書き、コミット `cef38d4`（2026-10-12）で直された。DiTiS の FORMATS.md は「既存DiTiSが書き出したversion 11」「DiTiS独自の11は5/10へ修正」と書いている。同じ初期版は TDTS にも `version: 11` を書いていた（同ファイルの `generateTdtsData`）。DiTiS 以外のアプリケーションが 11 を書くという資料は見つからなかった。**ただし DiTiS 初期版の null のキー（`comas`・`komas`・`tableHeader`・`tableHeaders`・`timeLineHeaders`・`timeTableData`）は、東映デジタルタイムシート v2.45.0 が CELL 欄から書き出した XDTS（`incoming/tdts/tdts_export_cell.xdts`）とまったく同じ**で、DiTiS はこのアプリの書き出しを手本にしていた。v2.45.0 は 10 を書くが、3.x が 11 を書く可能性は残る。そこで読み替えは `"free": []`（配列。DiTiS 初期版の書き方。東映 DTS は `{}`）を持つ version 11 だけにしている（`xdts::DITIS_11`）
 
 ### TDTS
 
@@ -88,7 +88,7 @@
 ### 共通の規則
 
 - シートは**変化点の列**として持つ。コマとトラック番号は0始まり。値は次の変化点まで続く
-- セルの値は**書かれた文字列のまま**持つ。`a0001`、`001`、`BG12` を数値に直さない（例外は TNZ のフレーム番号の桁埋め、STS の数値、XDTS version 11 の DiTiS の記号で、どれもその形式・その書き手の書き方による）
+- セルの値は**書かれた文字列のまま**持つ。`a0001`、`001`、`BG12` を数値に直さない（例外は TNZ のフレーム番号の桁埋め、STS の数値、DiTiS 初期版の XDTS version 11 の DiTiS の記号で、どれもその形式・その書き手の書き方による）
 - 記号は `SYMBOL_NULL_CELL`（×）、`SYMBOL_TICK_1`（○）、`SYMBOL_TICK_2`（●）、`SYMBOL_HYPHEN`（前の指示の継続）
 - **書けないものは別の値に置き換えない**。置き場所のない値は、その形式に書かない（XDTS の `episode`・`direction`、DiTiS の台詞・カメラ欄、STS の記号など）か、`Error::Unsupported` で断る（STS の `a0001` など）。どちらになるかは書く前に `Sheet::losses` で分かる
 - 知らないキーと読まない欄は捨てずに保ち、**読んだ形式にだけ**書き戻す（`Sheet::read_from`、`Extra`、`TimeTable::extra_fields`）。対象は XDTS・TDTS・DiTiS。DiTiS のシートでは、バイト単位で戻すためにモデルが持つキーも含めた全キーを順に保つ

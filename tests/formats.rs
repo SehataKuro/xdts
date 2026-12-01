@@ -1483,3 +1483,44 @@ fn version_11_is_read_as_ditis_wrote_it() {
     assert_eq!(s5.tables[0].tracks[0].frames.len(), 9);
     assert_eq!(s5.tables[0].tracks[0].value_at(8), Some("×"));
 }
+
+/// A version 11 file in the Toei digital timesheet's shape is not taken for
+/// DiTiS's. DiTiS's early writer copied that application's export (the same
+/// null keys), and a later release of it may write 11 itself; what tells
+/// DiTiS's apart is `"free": []` where the application writes `{}`. Here the
+/// application's own export (v2.45.0, `incoming/tdts/`) is relabelled 11:
+/// it is read as written, and a drawing given again stays given again.
+#[test]
+fn version_11_in_the_toei_shape_is_read_as_written() {
+    let exported = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/incoming/tdts/tdts_export_cell.xdts"
+    ))
+    .unwrap();
+    assert!(exported.contains("\"version\": 10"));
+    let eleven = exported.replacen("\"version\": 10", "\"version\": 11", 1);
+    assert_eq!(
+        x::from_str(&eleven).unwrap().tables,
+        x::from_str(&exported).unwrap().tables
+    );
+
+    // The same cells given again on the next frames, and DiTiS's marks as
+    // plain text: kept as they are, because this is not DiTiS's file.
+    let text = |free: &str| {
+        format!(
+            "{}\n{{\"free\":{free},\"timeTables\":[{{\"duration\":4,\"fields\":[{{\"fieldId\":0,\"tracks\":[{{\"frames\":[{{\"data\":[{{\"id\":0,\"values\":[\"1\"]}}],\"frame\":0}},{{\"data\":[{{\"id\":0,\"values\":[\"1\"]}}],\"frame\":2}},{{\"data\":[{{\"id\":0,\"values\":[\"×\"]}}],\"frame\":3}}],\"trackNo\":0}}]}}],\"name\":\"t\",\"timeTableHeaders\":[{{\"fieldId\":0,\"names\":[\"A\"]}}]}}],\"version\":11}}",
+            x::HEADER
+        )
+    };
+    let toei = x::from_str(&text("{}")).unwrap();
+    let values: Vec<_> = toei.tables[0].tracks[0]
+        .frames
+        .iter()
+        .map(|(f, c)| (*f, c.value.as_str()))
+        .collect();
+    assert_eq!(values, [(0, "1"), (2, "1"), (3, "×")]);
+    // The same document with DiTiS's `free` is DiTiS's, and read as such.
+    let ditis = x::from_str(&text("[]")).unwrap();
+    assert_eq!(ditis.tables[0].tracks[0].frames.len(), 2);
+    assert_eq!(ditis.tables[0].tracks[0].value_at(3), Some(xdts::NULL_CELL));
+}
