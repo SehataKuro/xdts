@@ -68,8 +68,9 @@
 //! XDTS has two published versions, and the difference between them is
 //! exactly one thing: version 10 (2022-12-06) lets a camerawork instruction
 //! carry the camera position after the direction, where version 5
-//! (2018-11-29) had only the direction. [`xdts::version`] picks the lower
-//! version that can hold a given sheet, and [`xdts::to_string`] writes it.
+//! (2018-11-29) had only the direction. Both are read. [`xdts::to_string`]
+//! writes 5 with or without the position, because that is what CLIP STUDIO
+//! PAINT EX 5.1.5 exports; see [`xdts::version`].
 //!
 //! One unofficial extension is also carried: p1 adds [`OPTION_KEYFRAME`] and
 //! [`OPTION_REFERENCEFRAME`] to a [`Cell`], which is how a sheet says a
@@ -365,8 +366,9 @@ impl Field {
     }
 
     /// Whether any instruction carries more than the first value — for
-    /// camerawork, whether the camera position is there, which is what makes
-    /// a sheet version 10 rather than version 5.
+    /// camerawork, whether the camera position is there, which the 2022
+    /// specification gives to version 10 (CLIP STUDIO PAINT EX 5.1.5 writes
+    /// it under version 5, and so does this crate; see [`xdts::version`]).
     pub fn has_extra_values(&self) -> bool {
         self.tracks
             .iter()

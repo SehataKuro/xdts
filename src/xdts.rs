@@ -6,25 +6,28 @@
 //! ```text
 //! exchangeDigitalTimeSheet Save Data
 //! {
-//!   "version": 5,
-//!   "header": { "cut": "1", "scene": "1" },
 //!   "timeTables": [{
-//!     "name": "cut001",
 //!     "duration": 72,
-//!     "timeTableHeaders": [{ "fieldId": 0, "names": ["A", "B"] }],
-//!     "fields": [{ "fieldId": 0, "tracks": [{
+//!     "fields": [{ "tracks": [{
 //!         "trackNo": 0,
-//!         "frames": [ { "frame": 0, "data": [{ "id": 0, "values": ["1"] }] }, ... ] }] }]
-//!   }]
+//!         "frames": [ { "data": [{ "id": 0, "values": ["1"] }], "frame": 0 }, ... ] }],
+//!       "fieldId": 0 }],
+//!     "name": "cut001",
+//!     "timeTableHeaders": [{ "names": ["A", "B"], "fieldId": 0 }]
+//!   }],
+//!   "version": 5,
+//!   "header": { "cut": "1", "scene": "1" }
 //! }
 //! ```
 //!
-//! The keys are in the order a sheet exported by CLIP STUDIO PAINT EX has
-//! them, which is neither alphabetical nor TDTS's order:
-//! `tests/data/csp_v5.xdts` is that order and `tests/formats.rs` checks this
-//! writer against it byte for byte. JSON key order carries no meaning, so
-//! this is not about being read correctly; it is so a file from here can be
-//! diffed against one from the application that reads it.
+//! (Spaced out here to be read; see below for how it is laid out.)
+//!
+//! The keys, the layout and the version are what CLIP STUDIO PAINT EX 5.1.5
+//! exports: `tests/data/csp_5_1_5_*.xdts` are three of its files, and
+//! `tests/csp_5_1_5.rs` checks that each is written back byte for byte. JSON
+//! key order carries no meaning, so this is not about being read correctly;
+//! it is so a file from here can be diffed against one from the application
+//! that reads it.
 //!
 //! The published schema requires `timeTables` and `version` and makes
 //! `header` optional. Inside, `duration` has a minimum of 1, `fieldId` must
@@ -49,11 +52,12 @@
 //! from the direction alone to the direction plus six numbers (position X and
 //! Y, magnification percentage, rotation angle, centre X and Y).
 //!
-//! So the version is not a choice but a consequence, and [`version`] reads it
-//! off the sheet: 10 once a camera move has coordinates, 5 otherwise, which
-//! keeps a sheet that does not need the newer format readable by the readers
-//! that only have the older one. [`from_str`] accepts both, and does not
-//! refuse a version it has not heard of. Files saying version 11 exist, but
+//! This crate writes 5 all the same, camera position or not, because that is
+//! what CLIP STUDIO PAINT EX 5.1.5 does: its export says `"version": 5` with
+//! all seven camerawork values in it. The application that made the format
+//! is the reader a sheet most needs to agree with, and 5 is also the version
+//! every reader has. See [`version`]. [`from_str`] accepts both, and does
+//! not refuse a version it has not heard of. Files saying version 11 exist, but
 //! no specification has it: as far as anything public shows, they are what
 //! DiTiS's first releases wrote, with DiTiS's own marks in the cells, and
 //! they are read as DiTiS meant them ([`DITIS_11`]). The published
@@ -65,23 +69,25 @@
 //!
 //! # Key order and layout
 //!
-//! The keys go in the order the files have them, which is neither
-//! alphabetical nor the order the specification lists the properties in:
-//! `timeTables`, `version`, `header`, and inside a field or a track the
-//! contents before the number that identifies it — `tracks` before
-//! `fieldId`, `trackNo` before `frames`, `names` before `fieldId`. TDTS does
-//! the opposite, alphabetically; see [`crate::tdts`].
+//! The order is CLIP STUDIO PAINT EX 5.1.5's: `timeTables`, `version`,
+//! `header`; in a time table `duration`, `fields`, `name`,
+//! `timeTableHeaders`; and in a field, a header entry or a frame the
+//! contents before the number that identifies them — `tracks` before
+//! `fieldId`, `names` before `fieldId`, `data` before `frame` — but in a
+//! track `trackNo` before `frames`. TDTS has its own, alphabetical order; see
+//! [`crate::tdts`]. Another editor's sample, `synthetic_v5.xdts`, has the same
+//! order as the application.
 //!
-//! JSON does not care, and this crate does, because a sheet that cannot be
-//! diffed against one an application saved is harder to trust. Two files
-//! agree on this order: another editor's sample, and an XDTS saved out of a
-//! real production sheet.
+//! [`WriteOptions::pretty`] (the default) is the application's layout: every
+//! key and every element on its own line, no indent, no space after the
+//! colon, and no newline after the closing brace. Without it the document is
+//! one line, as that editor writes it.
 //!
-//! The layout they do not agree on. One writes the whole document on a
-//! single line; the other puts every key on its own line with no indent at
-//! all and no space after the colon. So there is no byte for byte to match
-//! here, as there is in TDTS, and [`WriteOptions::pretty`] simply chooses
-//! between this crate's own two layouts.
+//! `tests/data/csp_v5.xdts` is in the order and layout of an earlier export,
+//! taken from a production sheet: `version`, `header`, `timeTables`, the
+//! number first everywhere, a two-space indent. This crate wrote that until
+//! the 5.1.5 files showed otherwise; which version of the application wrote
+//! that sheet is not recorded. It is still read, like any XDTS.
 //!
 //! # The p1 extension
 //!
@@ -106,21 +112,23 @@ use crate::{
 /// The first line of every XDTS file, which is how one is recognised.
 pub const HEADER: &str = "exchangeDigitalTimeSheet Save Data";
 
-/// The 2018 version, and all a sheet without camera coordinates needs.
+/// The 2018 version, and the one this crate writes.
 pub const VERSION: u32 = 5;
 
 /// The 2022 version, which is version 5 plus the camera position on a
-/// camerawork instruction.
+/// camerawork instruction. Read, and not written: see [`version`].
 pub const VERSION_CAMERA: u32 = 10;
 
-/// The lower published version that can hold this sheet: [`VERSION_CAMERA`]
-/// if any camera move carries a position, [`VERSION`] otherwise.
-pub fn version(sheet: &Sheet) -> u32 {
-    if sheet.tables.iter().any(|t| t.camera.has_extra_values()) {
-        VERSION_CAMERA
-    } else {
-        VERSION
-    }
+/// The version written for this sheet: [`VERSION`], whatever is in it.
+///
+/// The 2022 specification gives the camera position to version 10, and this
+/// used to say 10 for a sheet that had one. CLIP STUDIO PAINT EX 5.1.5 says 5
+/// for the same thing — its export has all seven camerawork values under
+/// `"version": 5` (`tests/data/csp_5_1_5_camera.xdts`) — and this crate
+/// writes what the application writes. The sheet is still taken so that the
+/// answer can depend on it again without a change to the signature.
+pub fn version(_sheet: &Sheet) -> u32 {
+    VERSION
 }
 
 /// The `subversion` of the one unofficial extension this crate writes:
@@ -182,7 +190,6 @@ pub(crate) fn frame_entry(
     values: &[String],
     options: &[String],
     font_color: Option<u32>,
-    d: Dialect,
 ) -> Value {
     let mut data = Value::obj();
     // TDTS puts the colour before the instruction type; its keys are in
@@ -201,11 +208,10 @@ pub(crate) fn frame_entry(
     // The schema asks for at least one value, and a frame with nothing in it
     // has no business being a change point.
     let data = Value::Array(vec![data.with("values", Value::Array(values))]);
-    if d.number_first {
-        Value::obj().with("frame", frame).with("data", data)
-    } else {
-        Value::obj().with("data", data).with("frame", frame)
-    }
+    // Both formats put the frame number after what is on it: a saved TDTS
+    // because `data` sorts before `frame`, an exported XDTS because that is
+    // the order it has.
+    Value::obj().with("data", data).with("frame", frame)
 }
 
 /// The `tracks[]` of one field, numbered from the bottom layer up.
@@ -225,14 +231,11 @@ pub(crate) fn field_tracks<'a>(frames: impl Iterator<Item = Vec<Value>> + 'a, d:
     )
 }
 
-/// One `timeTableHeaders[]` entry: the field it belongs to, then the column
-/// names.
-///
-/// Both formats lead with `fieldId` here — a saved XDTS because that is the
-/// order it has, a saved TDTS because its keys are alphabetical and
-/// `fieldId` sorts before `names` — so this takes no dialect.
-pub(crate) fn header_entry(id: u32, names: Value) -> Value {
-    Value::obj().with("fieldId", id).with("names", names)
+/// One XDTS `timeTableHeaders[]` entry: the column names, then the field
+/// they belong to, as CLIP STUDIO PAINT EX exports it. (TDTS writes its own,
+/// `fieldId` first.)
+fn header_entry(id: u32, names: Value) -> Value {
+    Value::obj().with("names", names).with("fieldId", id)
 }
 
 /// What one format writes that the other does not.
@@ -244,13 +247,12 @@ pub(crate) fn header_entry(id: u32, names: Value) -> Value {
 pub(crate) struct Dialect {
     pub options: bool,
     pub font_colors: bool,
-    /// Whether the number comes before the contents it numbers.
+    /// Whether a track's number comes before its frames.
     ///
-    /// A sheet exported by CLIP STUDIO PAINT EX leads with it — `trackNo`
-    /// before `frames`, `frame` before `data` — while a saved TDTS has its
-    /// keys in alphabetical order throughout, which puts both the other way
-    /// round (`frames` before `trackNo`, `data` before `frame`). `fieldId`
-    /// leads in both and so is not decided here: see [`header_entry`].
+    /// A sheet exported by CLIP STUDIO PAINT EX has `trackNo` before
+    /// `frames`, while a saved TDTS has its keys in alphabetical order
+    /// throughout, which puts `frames` first. A frame's number comes after
+    /// its `data` in both, and is not decided here.
     ///
     /// JSON does not care about any of this. Being able to diff a sheet from
     /// here against one an application saved is the whole point of matching
@@ -281,7 +283,7 @@ pub(crate) fn cell_frames<'a>(
             .map(|(f, c)| {
                 let marks: &[String] = if d.options { &c.options } else { &[] };
                 let color = d.font_colors.then_some(c.font_color);
-                frame_entry(*f, std::slice::from_ref(&c.value), marks, color, d)
+                frame_entry(*f, std::slice::from_ref(&c.value), marks, color)
             })
             .collect()
     })
@@ -295,7 +297,7 @@ pub(crate) fn value_frames<'a>(f: &'a Field, d: Dialect) -> impl Iterator<Item =
             .iter()
             .map(|(fr, i)| {
                 let color = d.font_colors.then_some(i.font_color);
-                frame_entry(*fr, &i.values, &[], color, d)
+                frame_entry(*fr, &i.values, &[], color)
             })
             .collect()
     })
@@ -352,8 +354,8 @@ pub(crate) const XDTS_KEYS: Keys = Keys {
 };
 
 fn field(id: u32, tracks: Value) -> Value {
-    // A saved XDTS names the field before the tracks in it.
-    Value::obj().with("fieldId", id).with("tracks", tracks)
+    // An exported XDTS names the field after the tracks in it.
+    Value::obj().with("tracks", tracks).with("fieldId", id)
 }
 
 fn names(columns: &[String]) -> Value {
@@ -386,11 +388,11 @@ fn time_table(t: &TimeTable, sheet: &Sheet) -> Value {
         headers.extend(t.extra_headers.iter().cloned());
     }
     let mut v = Value::obj()
-        .with("name", t.name.as_str())
         // The schema asks for at least one frame.
         .with("duration", t.duration.max(1))
-        .with("timeTableHeaders", Value::Array(headers))
-        .with("fields", Value::Array(fields));
+        .with("fields", Value::Array(fields))
+        .with("name", t.name.as_str())
+        .with("timeTableHeaders", Value::Array(headers));
     // Not in the published schema and not written by every application, but
     // an unknown key is accepted and the alternative is dropping a name the
     // caller has in hand. Left out entirely when there is none, so a sheet
@@ -437,10 +439,13 @@ pub fn header(sheet: &Sheet) -> Value {
 /// needs.
 pub fn to_value(sheet: &Sheet) -> Value {
     let tables: Vec<Value> = sheet.tables.iter().map(|t| time_table(t, sheet)).collect();
-    // The order a sheet exported by CLIP STUDIO PAINT EX has: the version,
-    // the header, then the sheets. This is not alphabetical and not the order
-    // the specification lists the properties in; it is what the file has.
-    let mut v = Value::obj().with("version", version(sheet));
+    // The order a sheet exported by CLIP STUDIO PAINT EX 5.1.5 has: the
+    // sheets, the version, then the header. This is not alphabetical and not
+    // the order the specification lists the properties in; it is what the
+    // file has.
+    let mut v = Value::obj()
+        .with("timeTables", Value::Array(tables))
+        .with("version", version(sheet));
     // No file that has one has been seen, so this is where the extension's
     // own document appends it: after the version it extends.
     if let Some(sub) = subversion(sheet) {
@@ -451,22 +456,22 @@ pub fn to_value(sheet: &Sheet) -> Value {
     // and XDTS's is not alphabetical.
     if sheet.read_from == Some(Format::Xdts) {
         v = v.with("header", with_extra(header(sheet), &sheet.header_extra));
-        with_extra(v.with("timeTables", Value::Array(tables)), &sheet.extra)
+        with_extra(v, &sheet.extra)
     } else {
         v.with("header", header(sheet))
-            .with("timeTables", Value::Array(tables))
     }
 }
 
-/// The whole file: the header line, then the JSON.
+/// The whole file: the header line, then the JSON, with no newline after
+/// it — CLIP STUDIO PAINT EX 5.1.5 ends the file at the closing brace.
 pub fn to_string(sheet: &Sheet, opts: &WriteOptions) -> String {
     let v = to_value(sheet);
     let body = if opts.pretty {
-        v.to_pretty()
+        v.to_lines()
     } else {
         v.to_compact()
     };
-    format!("{HEADER}\n{body}\n")
+    format!("{HEADER}\n{body}")
 }
 
 /// The `names` of one `timeTableHeaders[]` entry, or nothing if it is not the

@@ -18,6 +18,7 @@
 - XDTS version 11（DiTiS 初期版の独自の番号）を、DiTiS がそう書いた意味で読みます（`xdts::DITIS_11`）
 - `MAX_FRAMES`（100万コマ）と `ditis::MAX_CELLS`（1,000万値）
 - `Format::Sts`（`Sheet::losses` で書き先に指定するため。`read_from` にはなりません）
+- テスト：CLIP STUDIO PAINT EX 5.1.5 が書き出した XDTS 3枚（`tests/data/csp_5_1_5_*.xdts`）と `tests/csp_5_1_5.rs`。カメラワーク欄・中割記号・途中の空セル・同じセルの指定し直しを、アプリケーションの実物で確かめる
 - テスト：`tests/p1.rs`（印と絵の番号の組）、`tests/losses.rs`、`tests/robustness.rs`、AE_RemapTria の STS（`tests/data/remaptria_sjis.sts`、MIT）
 - FORMATS.md：公式資料の再確認（version 11 は存在しないこと、CSP Ver.1.13.0 のリリースノート）、他のアプリケーションの対応表、手動検証のチェックリスト、今後の開発項目
 
@@ -28,6 +29,11 @@
 - `xdts::time_table_from_value` が `Result` を返します（`MAX_FRAMES` を超えるコマは `Error::Parse`）
 - `MAX_FRAMES` を超える長さ・コマ番号を持つファイルは、どの形式でも `Error::Parse` になります
 - TNZ：サウンド列が列を占め、末尾の名前のない列も中身があれば残るので、列の数と番号が変わることがあります
+- XDTS の書き出しを CLIP STUDIO PAINT EX 5.1.5 の書き出しに合わせました（`tests/data/csp_5_1_5_*.xdts` とバイト一致）
+  - **version**：カメラ位置があっても 5 を書きます（以前は 10）。`xdts::version()` は常に `xdts::VERSION` を返します。5.1.5 がカメラ位置入りのファイルを version 5 で書き出すためです
+  - **キーの順**：`timeTables`, `version`, `header`。時間表は `duration`, `fields`, `name`, `timeTableHeaders`。欄・ヘッダ・コマは中身が先（`tracks` → `fieldId`、`names` → `fieldId`、`data` → `frame`）、トラックは `trackNo` → `frames`
+  - **形**：`WriteOptions::pretty`（既定）は、キーと要素を1行に1つ、字下げなし、コロンの後に空白なし。ファイルの末尾に改行を付けません（`pretty: false` も同じ）
+  - `json::Value::to_lines` を追加しました（この形で書く）
 
 ## 0.2.0
 

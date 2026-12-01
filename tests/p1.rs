@@ -128,10 +128,11 @@ fn marks_around_an_empty_cell() {
     }
 }
 
-/// A camera position makes a sheet version 10, and a mark makes it p1. They
-/// are two different things and a sheet can need both.
+/// A mark makes a sheet p1, and a camera position goes in beside it under
+/// version 5, as CLIP STUDIO PAINT EX 5.1.5 writes a position. The two are
+/// unrelated and a sheet can have both.
 #[test]
-fn version_10_and_p1_together() {
+fn a_camera_position_and_p1_together() {
     let mut s = sheet_of(vec![(0, key("1"))]);
     s.tables[0].camera = Field {
         columns: vec!["1".into()],
@@ -141,7 +142,7 @@ fn version_10_and_p1_together() {
     };
     let text = x::to_string(&s, &WriteOptions::default());
     let v = json::parse(text.split_once('\n').unwrap().1).unwrap();
-    assert_eq!(v.get("version").and_then(|n| n.as_index()), Some(10));
+    assert_eq!(v.get("version").and_then(|n| n.as_index()), Some(5));
     assert_eq!(v.get("subversion").map(|n| n.to_text()), Some("p1".into()));
     let back = x::from_str(&text).unwrap();
     assert_eq!(frames(&back), frames(&s));

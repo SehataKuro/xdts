@@ -165,6 +165,7 @@ fn a_sheet_of_plain_cells_loses_nothing() {
 fn nothing_is_lost_going_home() {
     for (name, home) in [
         ("csp_v5.xdts", Format::Xdts),
+        ("csp_5_1_5_camera2.xdts", Format::Xdts),
         ("synthetic_v5.xdts", Format::Xdts),
         ("saved_v10.tdts", Format::Tdts),
         ("synthetic_v7.tdts", Format::Tdts),
