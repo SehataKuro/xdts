@@ -266,16 +266,9 @@ fn column_names(xsheet: &Element) -> HashMap<usize, String> {
 /// does not know, which it would rather keep a place for than drop.
 fn holds_anything(column: &Element) -> bool {
     match column.tag.as_str() {
-        // `volume count levels…` since 1.17 (`TXshSoundColumn::saveData`):
-        // a count of none is no sound. Before that the column was one sound
-        // file, its path first, and never empty.
-        "soundColumn" => {
-            let mut t = column.texts();
-            match (t.next().map(str::parse::<f64>), t.next()) {
-                (Some(Ok(_)), Some(n)) => n.parse::<i64>().map_or(true, |n| n > 0),
-                _ => true,
-            }
-        }
+        // `volume count levels…` (`TXshSoundColumn::saveData`): a count of
+        // none is no sound.
+        "soundColumn" => column.texts().nth(1) != Some("0"),
         "levelColumn" | "meshColumn" | "soundTextColumn" | "paletteColumn" | "zeraryFxColumn" => {
             column
                 .child("cells")

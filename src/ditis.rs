@@ -81,7 +81,7 @@
 //! The extras of the other formats never hold a modelled key, and their
 //! writers would not write one twice.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 use crate::json::{self, Value};
 use crate::{
@@ -209,21 +209,16 @@ fn keyed_tracks(rows: &[(String, Value)], ids: &[String], duration: usize) -> Ve
         by_id.entry(id.as_str()).or_default().push(c);
     }
     let mut columns: Vec<BTreeMap<usize, String>> = vec![BTreeMap::new(); ids.len()];
-    let mut seen = HashSet::new();
     for (key, row) in rows {
-        // Exactly the key a lookup of frame `f + 1` would ask for, and only
-        // the first row under it, as a lookup would find.
         let Some(f) = key.parse::<usize>().ok().and_then(|f| f.checked_sub(1)) else {
             continue;
         };
-        if f >= duration || (f + 1).to_string() != *key || !seen.insert(f) {
+        let (true, Value::Object(cells)) = (f < duration, row) else {
             continue;
-        }
-        let Value::Object(cells) = row else { continue };
+        };
         for (id, value) in cells {
             for &c in by_id.get(id.as_str()).into_iter().flatten() {
-                // The first of a key written twice, as a lookup would find.
-                columns[c].entry(f).or_insert_with(|| value.to_text());
+                columns[c].insert(f, value.to_text());
             }
         }
     }
