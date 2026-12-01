@@ -7,7 +7,7 @@ CLIP STUDIO PAINT EX 5.1.5 は、カメラ位置の入った XDTS を `"version"
 `../xdts_sample_camera.xdts` と `../xdts_sample_camera2.xdts`（CSP 5.1.5 自身の書き出し）の `"version":5,` の行を `"version":10,` に変えただけのもの。ほかのバイトは同じです。
 
 - `xdts_sample_camera_v10.xdts`：カメラ欄は範囲ラベル「PAN」（12–17 コマ目）
-- `xdts_sample_camera2_v10.xdts`：カメラ欄は範囲ラベル「FIX」（0–17 コマ目）、全コマに補間した値
+- `xdts_sample_camera2_v10.xdts`：カメラ欄は範囲ラベル「FIX」（0–11 コマ目）と「PAN」（12–17 コマ目）、その全コマに補間した値
 
 ## 手順（CLIP STUDIO PAINT EX 5.1.5）
 
