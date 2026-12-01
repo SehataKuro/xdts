@@ -3,9 +3,9 @@
 //! Both fixtures were written by DiTiS's own code — `buildDitisJson` from
 //! `js/fileOperations.js`, run under Node — so they are the application's
 //! output, not an imitation of it (see NOTICE). `ditis_new.ditis` is a sheet
-//! as `createNewSheet` makes it, then edited; `ditis_imported.ditis` is
-//! `tests/data/csp_v5.xdts` brought in by `importExchangeTimesheet`, which is
-//! the sheet DiTiS keeps its source document in.
+//! as `createNewSheet` makes it, then edited; `ditis_imported.ditis` is an
+//! XDTS sheet brought in by `importExchangeTimesheet`, which is the sheet
+//! DiTiS keeps its source document in.
 
 use xdts::{ditis, Format, Sheet, TimeTable, Track, WriteOptions, NULL_CELL, TICK_1};
 
@@ -126,7 +126,7 @@ fn a_sheet_from_elsewhere_is_written_as_a_new_ditis_sheet() {
     );
 
     // Keys another format kept do not leak into a DiTiS file.
-    let x = xdts::xdts::from_str(include_str!("data/csp_v5.xdts")).unwrap();
+    let x = xdts::xdts::from_str(include_str!("data/csp_5_1_5_camera.xdts")).unwrap();
     let text = ditis::to_string(&x, &WriteOptions::default()).unwrap();
     assert!(text.contains("\"fps\": 24"));
     assert_eq!(ditis::from_str(&text).unwrap().tables.len(), x.tables.len());

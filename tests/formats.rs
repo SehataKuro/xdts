@@ -9,8 +9,6 @@
 //! reference. For XDTS the reference is `csp_5_1_5_*.xdts`, three sheets
 //! CLIP STUDIO PAINT EX 5.1.5 exported from an invented canvas, unchanged
 //! (`tests/csp_5_1_5.rs` reads them and writes each back byte for byte).
-//! `csp_v5.xdts` has the order and layout of an earlier export, taken from a
-//! production sheet; it is read, and no longer what the writer matches.
 //!
 //! `synthetic_v7.tdts` and `synthetic_v5.xdts` are another editor's invented
 //! samples (MIT; see NOTICE). They are read here, and their *keys* are worth
@@ -923,8 +921,7 @@ fn a_saved_sheet_is_written_back_byte_for_byte() {
 /// but `trackNo` before `frames`.
 ///
 /// The witness is `csp_5_1_5_camera.xdts`, which CLIP STUDIO PAINT EX 5.1.5
-/// exported, camerawork field and all. `csp_v5.xdts` has another order, from
-/// an earlier export; see `src/xdts.rs`.
+/// exported, camerawork field and all.
 #[test]
 fn xdts_keys_are_in_the_order_the_files_have_them() {
     let mine = order_of(&x::to_string(
@@ -994,11 +991,86 @@ fn xdts_is_written_the_way_clip_studio_paint_writes_it() {
     );
 }
 
-/// A sheet in the earlier export's order and layout, `csp_v5.xdts`, is still
-/// read, and written again it is the same sheet in the current layout.
+/// A sheet whose keys are in another order, with an indent and a space after
+/// the colon, is still read, and written again it is the same sheet in this
+/// crate's layout. Tools that assemble XDTS do write it that way.
 #[test]
-fn the_earlier_clip_studio_paint_sheet_is_still_read() {
-    let s = x::from_str(&fixture("csp_v5.xdts")).expect("xdts");
+fn a_sheet_in_another_key_order_and_layout_is_still_read() {
+    let text = r#"exchangeDigitalTimeSheet Save Data
+{
+  "version": 5,
+  "header": {
+    "cut": "7",
+    "scene": "2"
+  },
+  "timeTables": [
+    {
+      "name": "タイムライン1",
+      "duration": 48,
+      "timeTableHeaders": [
+        {
+          "fieldId": 0,
+          "names": [
+            "A",
+            "Amask"
+          ]
+        }
+      ],
+      "fields": [
+        {
+          "fieldId": 0,
+          "tracks": [
+            {
+              "trackNo": 0,
+              "frames": [
+                {
+                  "frame": 0,
+                  "data": [
+                    {
+                      "id": 0,
+                      "values": [
+                        "1"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "frame": 12,
+                  "data": [
+                    {
+                      "id": 0,
+                      "values": [
+                        "3"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "trackNo": 1,
+              "frames": [
+                {
+                  "frame": 0,
+                  "data": [
+                    {
+                      "id": 0,
+                      "values": [
+                        "SYMBOL_NULL_CELL"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+"#;
+    let s = x::from_str(text).expect("xdts");
     assert_eq!((s.cut.as_str(), s.scene.as_str()), ("7", "2"));
     let t = &s.tables[0];
     assert_eq!(t.name, "タイムライン1");

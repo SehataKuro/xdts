@@ -20,10 +20,11 @@
 - 東映アニメーション デジタルタイムシート for Windows [配布ページ](https://www.clipstudio.net/ja/dl/toeianimation/)（Ver.3.8.0）：カメラ情報の読み込みは Ver.2.45.0 以降。CSP からの読み込み時に小文字 `x` を空セルにする設定、中割記号を書き出さない設定がある
 - CSP から外部アプリを直接呼び出す連携の技術資料は**非公開**（celsys.com/xdts の問い合わせフォーム経由）。通常の書き出しと連携時の出力の違いは公開資料からは分からない
 - 公開 JSON Schema と非公式拡張 p1：[XDTS-uext](https://github.com/shun-iwasawa/XDTS-uext)
-- **実物（版不明）**：CLIP STUDIO PAINT EX が書き出した制作シート1枚（version 5）。制作物なのでリポジトリには入れず、同じ形で中身を架空にした `tests/data/csp_v5.xdts` を置いている。以前はこれを書き出しの基準にしていたが、今は下の 5.1.5 の書き出しを基準にしている
+- **かつて基準にしていた `csp_v5.xdts` は外した**：CSP が書き出したシートの形だと思って置いていたが、確かめたところ**アプリケーションの書き出しではなく、XDTS を組み立てるツールの出力**だった。形式の根拠にならないので削除し、基準は下の 5.1.5 の3枚だけにした。その順と形（`version`, `header`, `timeTables`、番号が中身より先、字下げ2、`": "`、末尾改行）のファイルも読めることは、`tests/formats.rs` の `a_sheet_in_another_key_order_and_layout_is_still_read` が文書を直書きして押さえている
 - **実物（CSP EX 5.1.5、macOS）**：架空のキャンバスから書き出した3枚を `tests/data/csp_5_1_5_*.xdts` にそのまま置いた（読むテストは `tests/csp_5_1_5.rs`）。分かったこと：
   - カメラの位置があっても `version` は **5**。`options`・`subversion` は無い。2022-12-06 の仕様書は `version` に 10 を許し、カメラワーク欄の要素数を「1〜7」に広げているが、**カメラ値と version 10 を結びつける規則は書いていない**（スキーマは1つで、version ごとに中身を分けていない）。CSP Ver.1.13.0 のリリースノートは「1.13.0以降で書き出したxdtsを1.12.11以前で読み込むと、範囲ラベルを含めた2Dカメラ情報が除外されます」と書いており、古い CSP でも開けるように 5 のままにしていると読める
-  - キーの順と形が `csp_v5.xdts` と違う：`timeTables`, `version`, `header` の順、欄・コマでは中身が番号より先（`tracks` → `fieldId`、`data` → `frame`、`names` → `fieldId`。`trackNo` → `frames` は同じ）、キーごとに改行・字下げなし・コロンの後に空白なし、末尾に改行なし。この順は `synthetic_v5.xdts` と同じ。`csp_v5.xdts` の元のシートをどの版が書いたかは記録が無い。**このクレートの XDTS の書き出しはこの 5.1.5 の形に合わせ、3枚とも書き戻すとバイト一致する**
+  - キーの順と形：`timeTables`, `version`, `header` の順、欄・コマでは中身が番号より先（`tracks` → `fieldId`、`data` → `frame`、`names` → `fieldId`。`trackNo` → `frames` は同じ）、キーごとに改行・字下げなし・コロンの後に空白なし、末尾に改行なし。この順は `synthetic_v5.xdts` と同じ。**このクレートの XDTS の書き出しはこの 5.1.5 の形に合わせ、3枚とも書き戻すとバイト一致する**
+- **実物（CSP EX 5.1.5、Windows）**：同じ版・同じビルド（202609151957）の Windows 版から書き出した2枚を `incoming/csp/win/` に置いた。**キーの順・字下げ・`:` の後の空白・末尾の改行の無さ・改行コード（LF）・BOM の無さ・`version` 5 まで macOS と完全に同じ**。つまり書き出しの形は OS では変わらない。版ごとに書き分ける機能は要らない（issue #8）
   - 欄5（カメラ）の `values` は `[ラベル, X, Y, 拡大率, 回転, 回転中心X, 回転中心Y]`、数値は小数1桁の文字列。範囲ラベルの先頭コマにラベル名、続くコマは `SYMBOL_HYPHEN`
   - 欄5は**範囲ラベルのあるコマにしか出ない**。そのコマすべてに、キーの間を補間した値が入る（等間隔ではなく両端が緩やか）。ラベルの外のキーフレームはファイルに残らない
   - カメラフォルダーを非表示にすると、欄5は `fields` からも `timeTableHeaders` からも消える
@@ -42,6 +43,15 @@
 - **実物**：東映アニメーション デジタルタイムシートが保存したシート1枚（version 10）。リポジトリには入れず、同じ形で中身を架空にした `tests/data/saved_v10.tdts` を基準にしている
 - 動画欄（CELL欄）の存在：上の CSP Ver.1.13.0 のリリースノート（公式）
 - **第三者実装**：DiTiS の [FORMATS.md](https://github.com/MisakiAkatsuki/ditis/blob/main/FORMATS.md) が参照する [remaping の lib_TDTS.js](https://github.com/kiyo-nekomataya/remaping/blob/master/www/nas/lib/lib_TDTS.js)。リビジョン履歴と、CELL 欄が欄4であることはこれによる。公式仕様ではない。DiTiS の FORMATS.md が TDTS の version に挙げる 11 は、DiTiS 初期版自身の出力と考えられる（上記）
+- **実物（東映 DTS v2.45.0、Windows）**：架空のシートを保存・書き出したものを `incoming/tdts/` に置いた（issue #14）。分かったこと：
+  - `timeTableHeaders` には欄0〜5 が常に並ぶ。0 = ACTION（`A`, `Amask`）、1・2 = 画面に無し（名前は空）、3 = SOUND（`S1`, `S2`）、**4 = CELL（動画欄、`a`〜`g`）**、5 = CAM（`1`, `2`）。**欄4 が CELL であることを実物で確かめた**。ACTION と CELL の両方に値があるシートは欄0 と欄4 の2つの `fields` 要素になる
+  - **XDTS に書き出すと、ACTION 欄・CELL 欄のどちらを書き出しても中身は `fieldId` 0 になる**。`timeTableHeaders` には欄0・3・5 が残り、CAM の列名は `CAM1`, `CAM2` に変わる
+  - **TDTS の保存も XDTS の書き出しも `version` は 10**。10 は実際に使われている番号で、CSP が 5 を書いているのは古い CSP との互換のためという読みが強まる（ただし今回はカメラの値を入れたシートは作れていない）
+  - 整形は字下げ4・`": "`・末尾に改行あり・LF・BOM 無し。CSP の XDTS とは別物
+  - CSP に無いキー：直下の `free`、`timeTables[]` の `footDummykomas`・`headDummykomas`、`data[]` の `fontColorId`
+  - `workSlip` は `{ memo, processes[3]{assistant, chief, director, free, freeRole}, works[]{enable, tracks[]{artist, numberOfSheets}} }`。担当者は `artist`、枚数は `numberOfSheets`（値を入れた実物はまだ無い）
+  - **同じファイルに上書き保存しても `timeTables` は増えない**。複数になるのは [タイムシート]→[兼用カット追加] の兼用カットらしい
+  - このクレートは3枚とも読め、TDTS は書き戻すと**バイト一致**する
 
 ### STS（シラヘイタイムシート）
 
@@ -164,7 +174,6 @@ TVPaint のファイルの実物は見つかっていません。XDTS への出�
 ## 今後の開発項目
 
 - 上のチェックリストで得たファイルからの基準ファイルとテスト（TVPaint など。CSP のカメラワーク欄は `tests/csp_5_1_5.rs` で済み）
-- `csp_v5.xdts` の元のシートを書いた CSP の版を確かめる。版によって書き出しの形が違うのか、OS などで違うのかが分かれば、書き出しを版ごとに選べるようにするかを決められる
 - TNZ の FPS：`<output name="main"><fps>` から読めるが、共通モデルに置き場所が無い。DiTiS の `fps` と合わせて、モデルに持たせるかを決める
 - Tahoma2D の暗黙のホールド・ストップフレーム・ループの解釈（実物のシーンを得てから）
 - **CLI**：`examples/convert` は変換と失われるものの表示まで。形式の判別・内容の表示・比較・JSON での出力を持つ CLI を作るなら、コアの依存ゼロを保つため別クレートにする

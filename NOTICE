@@ -35,17 +35,6 @@ tests/data/saved_v10.tdts
 
 ---
 
-tests/data/csp_v5.xdts
-
-  Written by this crate, in the shape of a sheet exported by an earlier
-  CLIP STUDIO PAINT EX (which version is not recorded). Its key order,
-  indent and line endings were checked against such a sheet, byte for byte; the sheet itself was
-  production work and is not here, and none of its contents are — the cut
-  number, the column names, the cell numbers and the timing in this file
-  are invented.
-
----
-
 tests/data/csp_5_1_5_camera.xdts, tests/data/csp_5_1_5_nocamera.xdts,
 tests/data/csp_5_1_5_camera2.xdts
 
@@ -76,8 +65,8 @@ tests/data/ditis_new.ditis, tests/data/ditis_imported.ditis
   Written by DiTiS's own code: buildDitisJson, normalizeSheetForSave and
   importExchangeTimesheet from DiTiS's js/fileOperations.js and
   js/parsers.js, run under Node. ditis_new.ditis is a sheet as DiTiS's
-  createNewSheet makes one, with invented cells; ditis_imported.ditis is
-  tests/data/csp_v5.xdts imported by DiTiS, and so holds that file's invented
+  createNewSheet makes one, with invented cells; ditis_imported.ditis is an
+  XDTS sheet of invented contents imported by DiTiS, and so holds those
   contents and nothing else.
 
   DiTiS: Copyright (c) 2026 MisakiAkatsuki

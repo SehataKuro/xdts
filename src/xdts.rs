@@ -83,11 +83,10 @@
 //! colon, and no newline after the closing brace. Without it the document is
 //! one line, as that editor writes it.
 //!
-//! `tests/data/csp_v5.xdts` is in the order and layout of an earlier export,
-//! taken from a production sheet: `version`, `header`, `timeTables`, the
-//! number first everywhere, a two-space indent. This crate wrote that until
-//! the 5.1.5 files showed otherwise; which version of the application wrote
-//! that sheet is not recorded. It is still read, like any XDTS.
+//! Tools that assemble XDTS often write another order and layout —
+//! `version`, `header`, `timeTables`, the number first everywhere, a
+//! two-space indent. This crate wrote that until the 5.1.5 files showed what
+//! the application does. Such a document is still read, like any XDTS.
 //!
 //! # The p1 extension
 //!
