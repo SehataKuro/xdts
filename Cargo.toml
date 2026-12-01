@@ -1,6 +1,6 @@
 [package]
 name = "xdts"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.85"
 description = "Read and write XDTS, TDTS, STS and DiTiS animation exposure sheets, and read them out of OpenToonz scenes, with no dependencies"
@@ -11,8 +11,9 @@ keywords = ["animation", "timesheet", "xdts", "tdts", "exposure-sheet"]
 categories = ["parser-implementations", "multimedia"]
 # What is here for the repository and not for anyone using the crate. The
 # tests and their fixtures do ship, so that `cargo test` works from the
-# package, and NOTICE says where each fixture came from.
-exclude = [".github/", ".gitattributes", ".gitignore", "tools/"]
+# package, and NOTICE says where each fixture came from. `incoming/` is the
+# record of checks made by hand in the applications; no test reads it.
+exclude = [".github/", ".gitattributes", ".gitignore", "tools/", "incoming/"]
 
 # Both formats are plain JSON behind a header line, and the JSON writer and
 # parser are in-tree, so this crate has no dependencies at all and no feature
