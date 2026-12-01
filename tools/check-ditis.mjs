@@ -172,7 +172,9 @@ check("DiTiS: the changes this crate reads are the ones DiTiS's own XDTS export 
     if (!same(ours, theirs)) return `ours ${JSON.stringify(ours)}, DiTiS's ${JSON.stringify(theirs)}`;
 });
 
-const csp = path.join(repo, 'tests', 'data', 'csp_v5.xdts');
+// An XDTS CLIP STUDIO PAINT EX 5.1.5 exported itself, camera field and all:
+// DiTiS imports the cells and keeps the rest in its timesheetSource.
+const csp = path.join(repo, 'tests', 'data', 'csp_5_1_5_camera.xdts');
 check('DiTiS: a sheet DiTiS imported from XDTS comes back byte for byte', () => {
     fs.writeFileSync(at('imported.ditis'), buildDitisJson(importXdts(csp)[0]));
     convert(at('imported.ditis'), at('imported.out.ditis'));
