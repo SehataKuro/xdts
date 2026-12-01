@@ -9,3 +9,4 @@ tests/data/*.xdts -text
 tests/data/*.tnz -text
 tests/data/*.ditis -text
 tests/data/*.sts -binary
+incoming/**/*.xdts -text
