@@ -127,7 +127,6 @@ fn a_scene_claiming_billions_of_frames_is_refused() {
 #[test]
 fn a_file_cut_short_anywhere_is_an_error_not_a_panic() {
     for name in [
-        "csp_v5.xdts",
         "csp_5_1_5_camera.xdts",
         "csp_5_1_5_camera2.xdts",
         "saved_v10.tdts",

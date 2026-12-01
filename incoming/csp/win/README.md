@@ -20,22 +20,22 @@ GUI 操作が不安定だったため同じ内容は再現できておらず、�
 
 ## 分かったこと
 
-**形は macOS の 5.1.5 と完全に同じ。** `csp_v5.xdts` との違いは OS 差ではなく版差。
+**形は macOS の 5.1.5 と完全に同じ。** 書き出しの形は OS では変わらない。
 
-| | Windows 5.1.5 | macOS 5.1.5 | `csp_v5.xdts` |
-|---|---|---|---|
-| 1 行目 | `exchangeDigitalTimeSheet Save Data` | 同じ | 同じ |
-| 直下のキー順 | timeTables, version, header | 同じ | version, header, timeTables |
-| `timeTables[]` | duration, fields, name, timeTableHeaders | 同じ | name, duration, timeTableHeaders, fields |
-| `fields[]` | tracks, fieldId | 同じ | fieldId, tracks |
-| `frames[]` | data, frame | 同じ | frame, data |
-| `timeTableHeaders[]` | names, fieldId | 同じ | fieldId, names |
-| 字下げ | なし | なし | 2 |
-| `:` の後の空白 | なし | なし | あり |
-| 末尾の改行 | **なし** | なし | あり |
-| 改行コード | **LF（0x0A）** | LF | — |
-| BOM | **なし** | なし | — |
-| `version` | 5（カメラありでも） | 5 | 5 |
+| | Windows 5.1.5 | macOS 5.1.5 |
+|---|---|---|
+| 1 行目 | `exchangeDigitalTimeSheet Save Data` | 同じ |
+| 直下のキー順 | timeTables, version, header | 同じ |
+| `timeTables[]` | duration, fields, name, timeTableHeaders | 同じ |
+| `fields[]` | tracks, fieldId | 同じ |
+| `frames[]` | data, frame | 同じ |
+| `timeTableHeaders[]` | names, fieldId | 同じ |
+| 字下げ | なし | なし |
+| `:` の後の空白 | なし | なし |
+| 末尾の改行 | **なし** | なし |
+| 改行コード | **LF（0x0A）** | LF |
+| BOM | **なし** | なし |
+| `version` | 5（カメラありでも） | 5 |
 
 - 欄5（カメラ）の `values` は Windows でも `[ラベル, X, Y, 拡大率, 回転, 回転中心X, 回転中心Y]`
   の7つ、小数1桁の文字列。範囲ラベルの先頭コマにラベル名、続くコマは `SYMBOL_HYPHEN`
