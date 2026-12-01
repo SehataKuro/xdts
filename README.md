@@ -110,7 +110,7 @@ pub type   Extra       = Vec<(String, json::Value)>;
 
 ただし **11 が DiTiS だけのものかは分かりません**。DiTiS 初期版の書き出しが持っていた中身の無いキー（`comas`・`komas`・`tableHeader`・`tableHeaders`・`timeLineHeaders`・`timeTableData`）は、東映デジタルタイムシート（v2.45.0）が CELL 欄から書き出した XDTS とまったく同じで、DiTiS はこのアプリの書き出しを手本にしていました。v2.45.0 は 10 を書きますが、その後の 3.x が 11 を書いている可能性があります（#14 で確かめる）。
 
-そこで **DiTiS 初期版と見分けられる version 11 だけ**を、DiTiS がそう書いた意味で読みます（記号は対応するシンボルに、直前と同じ値を繰り返すだけのコマは変化点にしない。`xdts::DITIS_11`）。見分けは `"free": []`（配列）で、DiTiS 初期版はこう書き、東映 DTS は `"free": {}` と書きます。いまの DiTiS も、そのファイルを書き出し直すときに同じ変換をします（`encodeTimesheetValue`）。それ以外の version 11 と、ほかのすべての version は書かれたとおりに読みます。
+version 11 のファイルも、ほかの未知の version と同じく**書かれたとおりに**読みます。DiTiS 初期版のファイルではセルに `×` などがそのまま文字として残りますが、いまの DiTiS で開き直せば DiTiS 自身が直します（`encodeTimesheetValue`）。
 
 欄は3つとも読み書きします。`fieldId` 0（セル）は常に、3（台詞）と 5（カメラワーク）はシートが持っているときに書き出します。
 

@@ -35,7 +35,7 @@
   - **CSP は XDTS のカメラ値（位置・拡大率・回転）を読み込みに使わない**（version によらない）。2D カメラフォルダーとトラックラベル（`FIX`・`PAN` と範囲）はできるが、位置などは新規カメラの初期値になり、書き出し直すと全コマが初期値になる。CSP にとって XDTS のカメラ値は書き出すだけのもの（リリースノートでは、東映デジタルタイムシートで確認・編集し After Effects に渡すためのもの）
   - したがってこのクレートが version 10 を書いても CSP 5.1.5 で困ることは無いが、10 にして得るものも無い。書き出しは CSP と同じ 5 のままにする
 - OpenToonz の XDTS 入出力：`toonz/sources/toonz/xdtsio.cpp`（下の TNZ と同じコミット）。書き出しは常に version 5（`Ver_2018_11_29`）。欄3・欄5は enum に定義があるだけで読み書きしない。p1 はコミット `2ab05f88`（2024-12-23）から
-- **version 11**：公開資料で 11 を書くのは [DiTiS](https://github.com/MisakiAkatsuki/ditis) の初期版だけ。初回コミット `295b38e`（2026-02-22）の `js/parsers.js` の `generateXdtsData` が `version: 11` を固定で書き、コミット `cef38d4`（2026-10-12）で直された。DiTiS の FORMATS.md は「既存DiTiSが書き出したversion 11」「DiTiS独自の11は5/10へ修正」と書いている。同じ初期版は TDTS にも `version: 11` を書いていた（同ファイルの `generateTdtsData`）。DiTiS 以外のアプリケーションが 11 を書くという資料は見つからなかった。**ただし DiTiS 初期版の null のキー（`comas`・`komas`・`tableHeader`・`tableHeaders`・`timeLineHeaders`・`timeTableData`）は、東映デジタルタイムシート v2.45.0 が CELL 欄から書き出した XDTS（`incoming/tdts/tdts_export_cell.xdts`）とまったく同じ**で、DiTiS はこのアプリの書き出しを手本にしていた。v2.45.0 は 10 を書くが、3.x が 11 を書く可能性は残る。そこで読み替えは `"free": []`（配列。DiTiS 初期版の書き方。東映 DTS は `{}`）を持つ version 11 だけにしている（`xdts::DITIS_11`）
+- **version 11**：公開資料で 11 を書くのは [DiTiS](https://github.com/MisakiAkatsuki/ditis) の初期版だけ。初回コミット `295b38e`（2026-02-22）の `js/parsers.js` の `generateXdtsData` が `version: 11` を固定で書き、コミット `cef38d4`（2026-10-12）で直された。DiTiS の FORMATS.md は「既存DiTiSが書き出したversion 11」「DiTiS独自の11は5/10へ修正」と書いている。同じ初期版は TDTS にも `version: 11` を書いていた（同ファイルの `generateTdtsData`）。DiTiS 以外のアプリケーションが 11 を書くという資料は見つからなかった。**ただし DiTiS 初期版の null のキー（`comas`・`komas`・`tableHeader`・`tableHeaders`・`timeLineHeaders`・`timeTableData`）は、東映デジタルタイムシート v2.45.0 が CELL 欄から書き出した XDTS（`incoming/tdts/tdts_export_cell.xdts`）とまったく同じ**で、DiTiS はこのアプリの書き出しを手本にしていた。v2.45.0 は 10 を書く。3.x が 11 を書くかは確かめていない（#14）。このクレートは version 11 も書かれたとおりに読む
 
 ### TDTS
 
@@ -79,7 +79,7 @@
 
 | 形式 | 読み込み | 保存 | 書き出しの基準 |
 |---|---|---|---|
-| XDTS | version 5 / 10。知らない version も拒否しない。11 は DiTiS 初期版の意味で読む | 5（カメラ位置があっても。CSP EX 5.1.5 と同じ）。p1 の印があれば `subversion: "p1"` | `csp_5_1_5_*.xdts`（CSP EX 5.1.5 の書き出しとバイト一致） |
+| XDTS | version 5 / 10。知らない version（11 など）も拒否せず、書かれたとおりに読む | 5（カメラ位置があっても。CSP EX 5.1.5 と同じ）。p1 の印があれば `subversion: "p1"` | `csp_5_1_5_*.xdts`（CSP EX 5.1.5 の書き出しとバイト一致） |
 | TDTS | version 5（直下の `timeTables`）、7 以降（`timeSheets`） | 読んだ version（7 以上）。それ以外は 10 | `saved_v10.tdts`（実物とバイト一致） |
 | STS | 列数1バイト、コマ数・セルは u16。列名は UTF-8、それ以外は Shift_JIS（CP932） | u16・UTF-8。DiTiS が書くファイルとバイト一致 | DiTiS の `generateStsBuffer` |
 | DiTiS | `version` / `sheets`。古い `{id, name}` と `data` を ID で引く形も | 新規シートは DiTiS と同じキー・順序・インデント2 | DiTiS の `buildDitisJson` |
@@ -88,7 +88,7 @@
 ### 共通の規則
 
 - シートは**変化点の列**として持つ。コマとトラック番号は0始まり。値は次の変化点まで続く
-- セルの値は**書かれた文字列のまま**持つ。`a0001`、`001`、`BG12` を数値に直さない（例外は TNZ のフレーム番号の桁埋め、STS の数値、DiTiS 初期版の XDTS version 11 の DiTiS の記号で、どれもその形式・その書き手の書き方による）
+- セルの値は**書かれた文字列のまま**持つ。`a0001`、`001`、`BG12` を数値に直さない（例外は TNZ のフレーム番号の桁埋め、STS の数値で、どちらもその形式の書き方による）
 - 記号は `SYMBOL_NULL_CELL`（×）、`SYMBOL_TICK_1`（○）、`SYMBOL_TICK_2`（●）、`SYMBOL_HYPHEN`（前の指示の継続）
 - **書けないものは別の値に置き換えない**。置き場所のない値は、その形式に書かない（XDTS の `episode`・`direction`、DiTiS の台詞・カメラ欄、STS の記号など）か、`Error::Unsupported` で断る（STS の `a0001` など）。どちらになるかは書く前に `Sheet::losses` で分かる
 - 知らないキーと読まない欄は捨てずに保ち、**読んだ形式にだけ**書き戻す（`Sheet::read_from`、`Extra`、`TimeTable::extra_fields`）。対象は XDTS・TDTS・DiTiS。DiTiS のシートでは、バイト単位で戻すためにモデルが持つキーも含めた全キーを順に保つ
@@ -124,7 +124,7 @@ TNZ は `cargo run --example convert -- scene.tnz out.xdts` で手元のシー�
 
 | 形式 | 実物 | 第三者実装 | 合成 |
 |---|---|---|---|
-| XDTS | CSP EX 5.1.5 の書き出し3枚（カメラ・中割・空セル入り）とバイト一致。それより前の CSP の書き出し（v5、版不明）の形も読む | OpenToonz の `xdtsio.cpp`（p1）、DiTiS 初期版の `generateXdtsData`（v11、読解） | `synthetic_v5.xdts`（読み込みのみ）、v11 の文書（テスト内で組み立て） |
+| XDTS | CSP EX 5.1.5 の書き出し3枚（カメラ・中割・空セル入り）とバイト一致。それより前の CSP の書き出し（v5、版不明）の形も読む | OpenToonz の `xdtsio.cpp`（p1） | `synthetic_v5.xdts`（読み込みのみ） |
 | TDTS | 東映 DTS の保存シート（v10）とバイト一致 | remaping / DiTiS（リビジョン、欄4） | `synthetic_v7.tdts`（読み込みのみ）、手で組んだ欄4と両方のセル欄 |
 | STS | AE_RemapTria のサンプル（書き手は不明） | DiTiS を実行（バイト一致）、remaping を読解 | remaping 形（u16・Shift_JIS）のファイル |
 | DiTiS | DiTiS のコードを実行（新規シート・取り込んだシートともバイト一致） | — | 古い `{id, name}` 形のファイル |
@@ -135,7 +135,7 @@ TNZ は `cargo run --example convert -- scene.tnz out.xdts` で手元のシー�
 ### 限界
 
 - **TDTS**：仕様書が無く、実物は1枚（1シート1リビジョン、欄0にセル）です。リビジョン履歴と欄4の扱いは第三者の記述と手で組んだファイルだけに基づいていて、完全な準拠とは言えません。読む欄の中のフレームや `data` にある知らないキーは保ちません
-- **XDTS**：実物との照合は CLIP STUDIO PAINT EX 5.1.5 の書き出し（version 5、カメラワーク欄あり）です。アプリケーションが書いた version 10 のファイルは `tests/data/` にありません（5.1.5 はカメラ位置があっても 5 と書きます）。version 11 の読み方は DiTiS 初期版のソースを読んだもので、そのコードが書いたファイルとはまだ突き合わせていません
+- **XDTS**：実物との照合は CLIP STUDIO PAINT EX 5.1.5 の書き出し（version 5、カメラワーク欄あり）です。アプリケーションが書いた version 10 のファイルは `tests/data/` にありません（5.1.5 はカメラ位置があっても 5 と書きます）
 - **STS**：元のアプリケーションも、それが書いたと確かなファイルも手元に無く、元のアプリとの互換は remaping の実装を読んだことだけが根拠です。Shift_JIS は CP932 として読み、変換表は Python の `cp932` コーデックから生成したものです（`python3 tools/gen-cp932.py` で再生成して一致を確かめられます）。書き出す列名は UTF-8 なので、日本語の列名は元のアプリでは化けるはずです。256 コマ以上のシートは DiTiS では開けません
 - **DiTiS**：動かしたのは DiTiS の関数で、アプリそのもの（Tauri の画面やファイル I/O）ではありません。バイト単位の往復は、DiTiS の新規シートと XDTS から取り込んだシートの2つの形で確かめています。セルを変えた後の `data` はモデルから書き直すので、空のコマの `×` と `""` の区別はそこで失われます（DiTiS にとっては同じ）。台詞・カメラ欄と p1 の印は書きません
 - **TNZ**：OpenToonz を動かして書き出した XDTS との突き合わせはしていません。根拠はソースの読解と、OpenToonz 1.2.0 で保存されたサンプル3本です。Tahoma2D に固有の保存内容（暗黙のホールド、ストップフレーム、ループ）は解釈しません。セルマークは書き出しダイアログの既定の対応（`CellMarks::default()`）で読みますが、シートごとにマーク一覧を変えている場合は呼び出し側が対応を指定する必要があります。台詞列の並べ方は架空のサンプル1つに倣ったもので、CLIP STUDIO PAINT などで台詞として表示されるかは確かめていません。サブ Xsheet の中身、FPS、カメラは読みません。書き出しはしません
@@ -169,7 +169,6 @@ TVPaint のファイルの実物は見つかっていません。XDTS への出�
 4. **OpenToonz**：サウンド列を2つのセル列の間に置いたシーンを保存し、XDTS に書き出す（両方のファイル）。サウンド列が空の列になることの実物での確認。原画・中割参考のセルマークを付けた列も入れて p1 の出力を確認
 5. **Tahoma2D**：暗黙のホールドを有効にしてストップフレームを入れたシーンと、その XDTS 書き出し
 6. **TVPaint Animation（12.1 以降）**：2〜3レイヤー・24コマ程度、途中に空の画像（X）、Roles（原画、未完の中割、完了した中割、Breakdown）、カメラレイヤーに位置・ズーム・回転のキーと Movement Type のキー、Dialogue 列に台詞1つ。同じ内容を Action 列と Cell 列でそれぞれ書き出す（2ファイル）
-7. **DiTiS 初期版（`295b38e`）の version 11**：その版をチェックアウトして XDTS を書き出したもの。テストで組み立てている文書と同じ形かを確かめる
 
 ## 今後の開発項目
 

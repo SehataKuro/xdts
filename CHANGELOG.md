@@ -15,7 +15,6 @@
 
 - `Sheet::losses(Format)`：書く前に、そのシートが持っていて書き先に置き場所のないものを `Loss`（種類 `LossKind`・場所・書き出しが断られるか）の一覧で返します。どの形式でも、断られるものを含む一覧と書き出しの失敗が一致することをテストしています
 - `examples/convert` が失われるものを表示し、`--strict` で1つでも失われる出力を書かなくなりました
-- DiTiS 初期版が書いた XDTS version 11（`"free": []` を持つもの）を、DiTiS がそう書いた意味で読みます（`xdts::DITIS_11`）。東映デジタルタイムシートの形（`"free": {}`）の version 11 は、そのアプリの後の版が書いている可能性があるので、書かれたとおりに読みます
 - `MAX_FRAMES`（100万コマ）と `ditis::MAX_CELLS`（1,000万値）
 - `Format::Sts`（`Sheet::losses` で書き先に指定するため。`read_from` にはなりません）
 - テスト：CLIP STUDIO PAINT EX 5.1.5 が書き出した XDTS 3枚（`tests/data/csp_5_1_5_*.xdts`）と `tests/csp_5_1_5.rs`。カメラワーク欄・中割記号・途中の空セル・同じセルの指定し直しを、アプリケーションの実物で確かめる
