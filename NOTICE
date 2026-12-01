@@ -46,6 +46,19 @@ tests/data/csp_v5.xdts
 
 ---
 
+tests/data/csp_5_1_5_camera.xdts, tests/data/csp_5_1_5_nocamera.xdts,
+tests/data/csp_5_1_5_camera2.xdts
+
+  Exported by CLIP STUDIO PAINT EX 5.1.5 (build 202609151957, macOS) with
+  File > Export animation > Timesheet information, and copied unchanged.
+  The canvas was made for this crate and its contents are invented: a
+  24-frame timeline, two cell folders with numbered blank cels, and a 2D
+  camera folder with made-up keys and range labels. No production sheet was
+  opened. camera and camera2 differ only in a second range label on the
+  camera; nocamera is camera with the camera folder hidden.
+
+---
+
 tests/data/synthetic.tnz
 
   Written by hand for this crate, in the shape OpenToonz saves a scene —

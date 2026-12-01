@@ -18,6 +18,7 @@
 - XDTS version 11（DiTiS 初期版の独自の番号）を、DiTiS がそう書いた意味で読みます（`xdts::DITIS_11`）
 - `MAX_FRAMES`（100万コマ）と `ditis::MAX_CELLS`（1,000万値）
 - `Format::Sts`（`Sheet::losses` で書き先に指定するため。`read_from` にはなりません）
+- テスト：CLIP STUDIO PAINT EX 5.1.5 が書き出した XDTS 3枚（`tests/data/csp_5_1_5_*.xdts`）と `tests/csp_5_1_5.rs`。カメラワーク欄・中割記号・途中の空セル・同じセルの指定し直しを、アプリケーションの実物で確かめる
 - テスト：`tests/p1.rs`（印と絵の番号の組）、`tests/losses.rs`、`tests/robustness.rs`、AE_RemapTria の STS（`tests/data/remaptria_sjis.sts`、MIT）
 - FORMATS.md：公式資料の再確認（version 11 は存在しないこと、CSP Ver.1.13.0 のリリースノート）、他のアプリケーションの対応表、手動検証のチェックリスト、今後の開発項目
 

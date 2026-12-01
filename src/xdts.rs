@@ -26,6 +26,14 @@
 //! this is not about being read correctly; it is so a file from here can be
 //! diffed against one from the application that reads it.
 //!
+//! The application does not always write that order. CLIP STUDIO PAINT EX
+//! 5.1.5 exports `timeTables`, `version`, `header`, the contents of a field,
+//! track or frame before the number that identifies it, every key on its own
+//! line, no indent and no space after the colon, and no newline at the end
+//! (`tests/data/csp_5_1_5_*.xdts`). The sheet `csp_v5.xdts` was taken from
+//! has the order below and a two-space indent; which version wrote it is not
+//! recorded. This writer keeps to `csp_v5.xdts` until that is known.
+//!
 //! The published schema requires `timeTables` and `version` and makes
 //! `header` optional. Inside, `duration` has a minimum of 1, `fieldId` must
 //! be 0, 3 or 5, `data[].id` must be 0, and `values` needs at least one
@@ -65,23 +73,24 @@
 //!
 //! # Key order and layout
 //!
-//! The keys go in the order the files have them, which is neither
-//! alphabetical nor the order the specification lists the properties in:
-//! `timeTables`, `version`, `header`, and inside a field or a track the
-//! contents before the number that identifies it — `tracks` before
-//! `fieldId`, `trackNo` before `frames`, `names` before `fieldId`. TDTS does
-//! the opposite, alphabetically; see [`crate::tdts`].
+//! This writer puts the keys in the order of `tests/data/csp_v5.xdts`:
+//! `version`, `header`, `timeTables`, and the number that identifies a
+//! field, track or frame before what it numbers — `fieldId` before `tracks`,
+//! `trackNo` before `frames`, `frame` before `data` — with a two-space
+//! indent. TDTS has its own, alphabetical order; see [`crate::tdts`].
 //!
 //! JSON does not care, and this crate does, because a sheet that cannot be
-//! diffed against one an application saved is harder to trust. Two files
-//! agree on this order: another editor's sample, and an XDTS saved out of a
-//! real production sheet.
-//!
-//! The layout they do not agree on. One writes the whole document on a
-//! single line; the other puts every key on its own line with no indent at
-//! all and no space after the colon. So there is no byte for byte to match
-//! here, as there is in TDTS, and [`WriteOptions::pretty`] simply chooses
-//! between this crate's own two layouts.
+//! diffed against one an application saved is harder to trust. But the
+//! files do not agree. CLIP STUDIO PAINT EX 5.1.5 exports `timeTables`,
+//! `version`, `header`, and inside a field, track or frame the contents
+//! first — `tracks` before `fieldId`, `data` before `frame`, `names` before
+//! `fieldId` — with `trackNo` still before `frames`, every key on its own
+//! line, no indent and no space after the colon
+//! (`tests/data/csp_5_1_5_*.xdts`). Another editor's sample,
+//! `synthetic_v5.xdts`, has that same order on a single line. Until it is
+//! known which application version wrote the sheet behind `csp_v5.xdts`,
+//! this writer keeps to it, and [`WriteOptions::pretty`] chooses between this
+//! crate's own two layouts.
 //!
 //! # The p1 extension
 //!

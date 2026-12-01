@@ -13,9 +13,15 @@
 //! `synthetic_v7.tdts` and `synthetic_v5.xdts` are another editor's invented
 //! samples (MIT; see NOTICE). They are read here, and their *keys* are worth
 //! checking against, but neither is a reference for key order: following the
-//! TDTS one is how this crate came to write a key no saved sheet has, and
-//! following the XDTS one is how it came to write an order no exported sheet
-//! has.
+//! TDTS one is how this crate came to write a key no saved sheet has.
+//!
+//! The XDTS one's key order turned out to be one an application does write:
+//! CLIP STUDIO PAINT EX 5.1.5 exports `timeTables`, `version`, `header`,
+//! `tracks` before `fieldId`, `data` before `frame`, every key on its own
+//! line with no indent (`csp_5_1_5_*.xdts`, read in `tests/csp_5_1_5.rs`).
+//! The production sheet behind `csp_v5.xdts` has the other order and a
+//! two-space indent, and which application version wrote it is not recorded.
+//! The writer keeps to `csp_v5.xdts`, and the tests below hold it there.
 
 use xdts::{
     json, tdts, xdts as x, Cell, Field, Process, Sheet, TimeTable, Track, ValueTrack, Work,
@@ -925,6 +931,10 @@ fn a_saved_sheet_is_written_back_byte_for_byte() {
 /// for one is how this crate came to write XDTS with its keys alphabetically
 /// — which is TDTS's habit, not XDTS's. An application that reads XDTS is
 /// worth more as evidence about XDTS than an editor that writes it.
+///
+/// That other order is not only the editor's, though: CLIP STUDIO PAINT EX
+/// 5.1.5 exports it too (`csp_5_1_5_*.xdts`). Two exports from the same
+/// application disagree, and this test holds the writer to the older one.
 #[test]
 fn xdts_keys_are_in_the_order_the_files_have_them() {
     let mine = order_of(&x::to_string(&sample(), &WriteOptions::default()));
