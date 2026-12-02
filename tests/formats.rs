@@ -18,7 +18,7 @@
 //! the application's files that say so.
 
 use xdts::{
-    json, tdts, xdts as x, Cell, Field, Format, LossKind, Process, Sheet, TimeTable, Track,
+    json, tdts, xdts as x, Cell, Error, Field, Format, LossKind, Process, Sheet, TimeTable, Track,
     ValueTrack, Work, WorkSlip, WorkTrack, WriteOptions, FIELD_CELL_ALT, OPTION_KEYFRAME,
     OPTION_REFERENCEFRAME,
 };
@@ -607,7 +607,6 @@ fn the_tables_of_one_cut_are_its_tabs() {
     assert_eq!(back.tables[1].name, "cut013");
     assert_eq!(back.operator, "nobody");
     for (mine, theirs) in back.tables.iter().zip(&s.tables) {
-        assert_eq!(mine.cut_index, 0);
         assert_eq!(mine.tracks, theirs.tracks);
         assert_eq!(mine.columns, theirs.columns);
         assert_eq!(mine.duration, theirs.duration);
@@ -663,69 +662,100 @@ fn every_tab_is_a_sheet() {
 }
 
 /// The cuts of a file — the cut and its 兼用カット — are its `timeSheets`, and
-/// each keeps its own tabs: a sheet saved by the application with three cuts,
-/// the last of them with three tabs, is read as five sheets in three cuts and
+/// each is a sheet with its own tabs: a file saved by the application with
+/// three cuts, the last of them with three tabs, is read as three sheets and
 /// written back as the same file.
 #[test]
 fn cuts_and_tabs_saved_by_the_application() {
     let text = fixture("tabs_v10.tdts");
-    let s = tdts::from_str(&text).unwrap();
-    let read: Vec<(usize, &str, Option<&str>)> = s
-        .tables
+    let cuts = tdts::cuts_from_str(&text).unwrap();
+    let read: Vec<Vec<(&str, Option<&str>)>> = cuts
         .iter()
-        .map(|t| (t.cut_index, t.name.as_str(), t.tracks[0].value_at(0)))
+        .map(|c| {
+            c.tables
+                .iter()
+                .map(|t| (t.name.as_str(), t.tracks[0].value_at(0)))
+                .collect()
+        })
         .collect();
     assert_eq!(
         read,
         [
-            (0, "sheet1", Some("1")),
-            (1, "sheet1", Some("5")),
-            (2, "sheet1", Some("7")),
-            (2, "sheet2", Some("9")),
-            (2, "sheet3", Some("9")),
+            vec![("sheet1", Some("1"))],
+            vec![("sheet1", Some("5"))],
+            vec![
+                ("sheet1", Some("7")),
+                ("sheet2", Some("9")),
+                ("sheet3", Some("9")),
+            ],
         ]
     );
     // The third tab was started from the second and then given a 10 at frame
     // 7; the second has no such thing.
-    assert_eq!(s.tables[4].tracks[0].value_at(6), Some("10"));
-    assert_eq!(s.tables[3].tracks[0].value_at(6), Some("9"));
+    assert_eq!(cuts[2].tables[2].tracks[0].value_at(6), Some("10"));
+    assert_eq!(cuts[2].tables[1].tracks[0].value_at(6), Some("9"));
 
-    let again = tdts::to_string(&s, &WriteOptions::default());
+    let again = tdts::cuts_to_string(&cuts, &WriteOptions::default());
     assert_eq!(shape_of(&again), [1, 1, 3]);
     assert_eq!(again, text, "the cuts and tabs did not survive this crate");
 
-    // XDTS has one header to a file and no cuts: all five sheets are written,
-    // and the split into cuts is what is lost.
-    let kinds: Vec<LossKind> = s
-        .losses(Format::Xdts)
-        .into_iter()
-        .map(|l| l.kind)
-        .filter(|k| *k != LossKind::DummyFrames)
+    // A cut is a sheet like any other: the third goes to XDTS with all three
+    // of its tabs.
+    let xdts = x::from_str(&x::to_string(&cuts[2], &WriteOptions::default())).unwrap();
+    assert_eq!(xdts.tables.len(), 3);
+}
+
+/// Each cut has its own header. A file saved by the application with cut 12
+/// and a 兼用カット numbered 13, episode 7, comes back with both, and the first
+/// cut — saved with no cells — comes back with no `fields`, as it was.
+#[test]
+fn each_cut_keeps_its_own_cut_number() {
+    let text = fixture("cuts_v10.tdts");
+    let cuts = tdts::cuts_from_str(&text).unwrap();
+    let headers: Vec<(&str, &str, &str)> = cuts
+        .iter()
+        .map(|c| (c.scene.as_str(), c.cut.as_str(), c.episode.as_str()))
         .collect();
-    assert_eq!(kinds, [LossKind::Cuts(3)]);
+    assert_eq!(headers, [("1", "12", ""), ("1", "13", "7")]);
+    assert!(cuts[0].tables[0].tracks.is_empty());
+    assert_eq!(cuts[1].tables[0].tracks[0].value_at(0), Some("5"));
     assert_eq!(
-        x::from_str(&x::to_string(&s, &WriteOptions::default()))
-            .unwrap()
-            .tables
-            .len(),
-        5
+        tdts::cuts_to_string(&cuts, &WriteOptions::default()),
+        text,
+        "a cut's header or an empty sheet did not survive this crate"
     );
 }
 
-/// A new cut starts wherever `cut_index` changes.
+/// A file of several cuts is not one sheet. Asked for one, the reader says
+/// how many there are rather than return the first and drop the rest; this
+/// is what reading a file without knowing its format does with it too.
 #[test]
-fn a_cut_index_starts_a_time_sheet() {
-    let mut s = sample();
-    let mut second = s.tables[0].clone();
-    second.cut_index = 1;
-    s.tables.push(second);
-    let text = tdts::to_string(&s, &WriteOptions::default());
+fn several_cuts_are_not_read_as_one_sheet() {
+    let text = fixture("cuts_v10.tdts");
+    assert!(matches!(tdts::from_str(&text), Err(Error::Cuts(2))));
+    assert!(matches!(xdts::from_str(&text), Err(Error::Cuts(2))));
+    assert!(matches!(
+        xdts::from_bytes(text.as_bytes()),
+        Err(Error::Cuts(2))
+    ));
+    // A file of one cut reads as it always has.
+    assert!(tdts::from_str(&fixture("saved_v10.tdts")).is_ok());
+}
+
+/// Cuts written together are one file, a `timeSheet` each, in order.
+#[test]
+fn cuts_are_written_as_one_file() {
+    let first = sample();
+    let mut second = sample();
+    second.cut = "13".into();
+    second.tables[0].name = String::new();
+    let text = tdts::cuts_to_string(&[first, second], &WriteOptions::default());
     assert_eq!(shape_of(&text), [1, 1]);
-    let back = tdts::from_str(&text).unwrap();
-    assert_eq!(
-        back.tables.iter().map(|t| t.cut_index).collect::<Vec<_>>(),
-        [0, 1]
-    );
+    let back = tdts::cuts_from_str(&text).unwrap();
+    assert_eq!(back[0].cut, "12");
+    assert_eq!(back[1].cut, "13");
+    // A sheet with no name of its own is named for its place in its cut.
+    assert_eq!(back[1].tables[0].name, "sheet1");
 }
 
 /// A cut number that is not four digits is still that cut number. Writing

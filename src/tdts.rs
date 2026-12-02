@@ -52,17 +52,31 @@
 //! showing — and keeps in the order of the tabs. Saving the file again adds
 //! nothing to either list.
 //!
-//! So [`from_str`] reads every time table of every entry into
-//! [`Sheet::tables`], in file order, and notes in [`TimeTable::cut_index`]
-//! which entry it came from; [`to_value`] writes one entry per run of tables
-//! with the same `cut_index`. A sheet from a format with one cut to a file is
-//! one cut, with all its tables as its tabs.
+//! Each cut has a header of its own — its own cut number, scene and episode,
+//! its own work slip — and so each cut is a [`Sheet`], its tabs that sheet's
+//! [`Sheet::tables`]. [`cuts_from_str`] reads every cut of a file and
+//! [`cuts_to_string`] writes them back as one file. [`from_str`] and
+//! [`to_string`] are the same for a file of one cut, which is every file
+//! that has no 兼用カット; [`from_str`] refuses a file of several with
+//! [`Error::Cuts`] rather than return one cut and drop the rest. XDTS has one
+//! header to a file, and so one cut: a file of several goes to as many XDTS
+//! files, which is also what the application's own batch export writes.
 //!
 //! This was checked against the application itself (v2.45.0): the files in
-//! `incoming/tdts/kenyou/` were saved with cuts and tabs added, and
-//! `tests/data/tabs_v10.tdts` is one of them. An earlier version of this
-//! crate followed a third party's notes and read the tabs before the last as
-//! earlier revisions of it, which turned every tab but one into history.
+//! `incoming/tdts/kenyou/` were saved with cuts, cut numbers and tabs
+//! added, and `tests/data/tabs_v10.tdts` and `tests/data/cuts_v10.tdts` are
+//! two of them. An earlier version of this crate followed a third party's
+//! notes and read the tabs before the last as earlier revisions of it, which
+//! turned every tab but one into history, and wrote the first cut's header
+//! into every cut.
+//!
+//! The application's batch export writes the sheet being worked on and the
+//! *latest* sheet of each other cut, so it tells one tab of a cut apart as
+//! its latest. Which one that is has not been seen; this crate holds every
+//! tab alike.
+//!
+//! A sheet with no cells is saved with no `fields` key at all, and is
+//! written back that way.
 //!
 //! The sheet's `direction` — the written instruction above the columns — and
 //! the time table's own `name` are kept as they were read. Writing a fixed
@@ -351,10 +365,15 @@ fn time_table(t: &TimeTable, sheet: &Sheet, index: usize) -> Value {
     } else {
         FIELD_CELL
     };
-    let mut fields = vec![Value::obj().with("fieldId", cell_field).with(
-        "tracks",
-        xdts::field_tracks(xdts::cell_frames(t, xdts::TDTS_DIALECT), xdts::TDTS_DIALECT),
-    )];
+    // A sheet with no cells has no cell field: the application saves an
+    // empty sheet with no `fields` at all.
+    let mut fields = Vec::new();
+    if t.tracks.iter().any(|tr| !tr.frames.is_empty()) {
+        fields.push(Value::obj().with("fieldId", cell_field).with(
+            "tracks",
+            xdts::field_tracks(xdts::cell_frames(t, xdts::TDTS_DIALECT), xdts::TDTS_DIALECT),
+        ));
+    }
     for (id, f) in [(FIELD_DIALOG, &t.dialogue), (FIELD_CAMERA, &t.camera)] {
         if f.is_empty() {
             continue;
@@ -384,11 +403,14 @@ fn time_table(t: &TimeTable, sheet: &Sheet, index: usize) -> Value {
             .unwrap_or(u32::MAX)
     });
     // Keys in the order a sheet saved by the application has them.
-    let v = Value::obj()
+    let mut v = Value::obj()
         .with("color", t.color)
         .with("direction", t.direction.as_str())
-        .with("duration", t.duration.max(1))
-        .with("fields", Value::Array(fields))
+        .with("duration", t.duration.max(1));
+    if !fields.is_empty() {
+        v = v.with("fields", Value::Array(fields));
+    }
+    let v = v
         .with("footDummykomas", t.foot_dummy)
         // The application names its sheets sheet1, sheet2, …, which is what a
         // table with no name of its own gets. A name the caller has is not
@@ -434,13 +456,25 @@ pub fn header(sheet: &Sheet) -> Value {
     finish(h, sheet, &sheet.header_extra)
 }
 
-/// One `timeSheets[]` entry: a cut, and its sheets. `table` is the first of
-/// them, which holds what was kept of the entry.
-fn time_sheet(sheet: &Sheet, table: Option<&TimeTable>, tables: Vec<Value>) -> Value {
+/// One `timeSheets[]` entry: a cut, its header and its sheets. What the
+/// entry had beside those is kept with the cut's first sheet.
+fn time_sheet(sheet: &Sheet) -> Value {
+    // A tab with no name of its own is named for its place in the cut, as
+    // the application names them.
+    let tables = sheet
+        .tables
+        .iter()
+        .enumerate()
+        .map(|(i, t)| time_table(t, sheet, i))
+        .collect();
     let ts = Value::obj()
         .with("header", header(sheet))
         .with("timeTables", Value::Array(tables));
-    let kept = table.map(|t| t.sheet_extra.as_slice()).unwrap_or(&[]);
+    let kept = sheet
+        .tables
+        .first()
+        .map(|t| t.sheet_extra.as_slice())
+        .unwrap_or(&[]);
     let mut ts = finish(ts, sheet, kept);
     // `free` is in every saved sheet, empty in every one seen so far. What a
     // file had in it was kept above; a sheet with none gets the empty one.
@@ -453,40 +487,29 @@ fn time_sheet(sheet: &Sheet, table: Option<&TimeTable>, tables: Vec<Value>) -> V
     ts
 }
 
-/// The whole document, ready to be written.
+/// The whole document for one cut, ready to be written.
 pub fn to_value(sheet: &Sheet) -> Value {
-    // One `timeSheet` per cut, holding that cut's sheets — its tabs — in
-    // order. A new cut starts wherever `cut_index` changes, so a sheet that
-    // came from XDTS, every table of it in cut 0, is one cut with several
-    // sheets, as an XDTS file with one header is.
-    let mut groups: Vec<Vec<&TimeTable>> = Vec::new();
-    for t in &sheet.tables {
-        match groups.last_mut() {
-            Some(g) if g[0].cut_index == t.cut_index => g.push(t),
-            _ => groups.push(vec![t]),
-        }
-    }
-    let mut sheets: Vec<Value> = groups
-        .iter()
-        .map(|g| {
-            // A tab with no name of its own is named for its place in its
-            // cut, as the application names them.
-            let tables = g
-                .iter()
-                .enumerate()
-                .map(|(i, t)| time_table(t, sheet, i))
-                .collect();
-            time_sheet(sheet, Some(g[0]), tables)
-        })
-        .collect();
-    // A sheet with nothing in it is still a document with a header.
-    if sheets.is_empty() {
-        sheets.push(time_sheet(sheet, None, Vec::new()));
-    }
+    cuts_to_value(std::slice::from_ref(sheet))
+}
+
+/// The whole document for a cut and its 兼用カット, one [`Sheet`] each, in
+/// order. The version and the keys kept at the top of the document are the
+/// first cut's.
+///
+/// An empty slice is written as one empty cut: a document with no cut is not
+/// the format.
+pub fn cuts_to_value(cuts: &[Sheet]) -> Value {
+    let empty = Sheet::default();
+    let first = cuts.first().unwrap_or(&empty);
+    let sheets: Vec<Value> = if cuts.is_empty() {
+        vec![time_sheet(first)]
+    } else {
+        cuts.iter().map(time_sheet).collect()
+    };
     let root = Value::obj()
         .with("timeSheets", Value::Array(sheets))
-        .with("version", version(sheet));
-    finish(root, sheet, &sheet.extra)
+        .with("version", version(first));
+    finish(root, first, &first.extra)
 }
 
 /// The version to write: the one the sheet was read with, where this crate
@@ -507,9 +530,15 @@ pub fn version(sheet: &Sheet) -> u32 {
     }
 }
 
-/// The whole file: the header line, the JSON, LF throughout.
+/// The whole file for one cut: the header line, the JSON, LF throughout.
 pub fn to_string(sheet: &Sheet, opts: &WriteOptions) -> String {
-    let v = to_value(sheet);
+    cuts_to_string(std::slice::from_ref(sheet), opts)
+}
+
+/// The whole file for a cut and its 兼用カット, one [`Sheet`] each: see
+/// [`cuts_to_value`].
+pub fn cuts_to_string(cuts: &[Sheet], opts: &WriteOptions) -> String {
+    let v = cuts_to_value(cuts);
     let body = if opts.pretty {
         v.to_pretty_indent(INDENT)
     } else {
@@ -520,12 +549,28 @@ pub fn to_string(sheet: &Sheet, opts: &WriteOptions) -> String {
     format!("{HEADER}\n{body}\n")
 }
 
-/// Read a TDTS file, with or without a BOM and with either kind of line
-/// ending.
+/// Read a TDTS file of one cut, with or without a BOM and with either kind
+/// of line ending.
 ///
 /// Fails if the first line is not [`HEADER`], or the JSON does not hold a
-/// sheet.
+/// sheet, and with [`Error::Cuts`] if the file holds more than one cut: each
+/// 兼用カット is a sheet of its own, with its own cut number, and returning one
+/// of them would quietly drop the rest. Read those with [`cuts_from_str`].
 pub fn from_str(text: &str) -> Result<Sheet, Error> {
+    let mut cuts = cuts_from_str(text)?;
+    if cuts.len() > 1 {
+        return Err(Error::Cuts(cuts.len()));
+    }
+    Ok(cuts.remove(0))
+}
+
+/// Read every cut of a TDTS file — the cut and its 兼用カット — as a
+/// [`Sheet`] each, in file order. A file of one cut is one sheet.
+///
+/// Each cut has its own header, and its sheets are its tabs. The version and
+/// the keys kept from the top of the document go with every cut; the writer
+/// takes them from the first.
+pub fn cuts_from_str(text: &str) -> Result<Vec<Sheet>, Error> {
     let text = text.trim_start_matches('\u{feff}');
     let (first, body) = text.split_once('\n').unwrap_or((text, ""));
     if first.trim() != HEADER {
@@ -534,7 +579,7 @@ pub fn from_str(text: &str) -> Result<Sheet, Error> {
     let v = json::parse(body)?;
     let file_version = v.get("version").and_then(|n| n.as_index()).unwrap_or(0);
     // Version 5 has the time tables at the top level, with no wrapper, and is
-    // then the shape XDTS has, with this format's keys.
+    // then the shape XDTS has, with this format's keys: one cut.
     let Some(sheets) = v.get("timeSheets").and_then(|t| t.as_array()) else {
         let mut sheet = xdts::from_value_as(&v, Format::Tdts, &V5_KEYS)?;
         sheet.tables.iter_mut().for_each(forget_default_headers);
@@ -542,52 +587,50 @@ pub fn from_str(text: &str) -> Result<Sheet, Error> {
         if let Some(h) = v.get("header") {
             read_header(&mut sheet, h);
         }
-        return Ok(sheet);
+        return Ok(vec![sheet]);
     };
-    let Some(first) = sheets.first() else {
+    if sheets.is_empty() {
         return Err(Error::Parse("timeSheets is empty".into()));
-    };
-    // The header is the first cut's: this crate has one header per document,
-    // and writes it into every cut. Every 兼用カット saved so far has had the
-    // same header as its first cut; one with a cut number of its own has not
-    // been seen, and would come back with the first cut's.
-    let mut sheet = xdts::sheet_from_header(first);
-    sheet.version = file_version;
-    sheet.read_from = Some(Format::Tdts);
-    sheet.extra = xdts::extra_of(&v, ROOT_KEYS);
-    if let Some(h) = first.get("header") {
-        read_header(&mut sheet, h);
     }
-    // Each entry is a cut, and each of its time tables is one of that cut's
-    // sheets — a tab in the application, with nothing to say one of them is
-    // more current than the others. All of them are read.
-    for (cut, ts) in sheets.iter().enumerate() {
-        let tables = ts
-            .get("timeTables")
-            .and_then(|t| t.as_array())
-            .unwrap_or(&[]);
-        for (i, tt) in tables.iter().enumerate() {
-            if sheet.operator.is_empty() {
-                sheet.operator = xdts::operator_of(tt);
+    let extra = xdts::extra_of(&v, ROOT_KEYS);
+    sheets
+        .iter()
+        .map(|ts| {
+            let mut sheet = xdts::sheet_from_header(ts);
+            sheet.version = file_version;
+            sheet.read_from = Some(Format::Tdts);
+            sheet.extra = extra.clone();
+            if let Some(h) = ts.get("header") {
+                read_header(&mut sheet, h);
             }
-            let mut table = xdts::time_table_from_value_with(tt, TABLE_KEYS, true)?;
-            forget_default_headers(&mut table);
-            table.cut_index = cut;
-            // What the entry itself had beside its header and its sheets goes
-            // with its first sheet, which is the one the writer takes it from.
-            if i == 0 {
-                table.sheet_extra = xdts::extra_of(ts, SHEET_KEYS);
-                // An empty `free` is what the writer puts in every entry
-                // anyway, so it is nothing to keep, and keeping it would make
-                // a sheet read twice differ from the sheet read once.
-                table.sheet_extra.retain(|(k, v)| {
-                    !(k == "free" && matches!(v, Value::Object(m) if m.is_empty()))
-                });
+            // Every time table of the cut is one of its sheets — a tab in the
+            // application, each a sheet in its own right. All of them are read.
+            let tables = ts
+                .get("timeTables")
+                .and_then(|t| t.as_array())
+                .unwrap_or(&[]);
+            for (i, tt) in tables.iter().enumerate() {
+                if sheet.operator.is_empty() {
+                    sheet.operator = xdts::operator_of(tt);
+                }
+                let mut table = xdts::time_table_from_value_with(tt, TABLE_KEYS, true)?;
+                forget_default_headers(&mut table);
+                // What the entry itself had beside its header and its sheets
+                // goes with its first sheet, which the writer takes it from.
+                if i == 0 {
+                    table.sheet_extra = xdts::extra_of(ts, SHEET_KEYS);
+                    // An empty `free` is what the writer puts in every entry
+                    // anyway, so it is nothing to keep, and keeping it would
+                    // make a sheet read twice differ from the sheet read once.
+                    table.sheet_extra.retain(|(k, v)| {
+                        !(k == "free" && matches!(v, Value::Object(m) if m.is_empty()))
+                    });
+                }
+                sheet.tables.push(table);
             }
-            sheet.tables.push(table);
-        }
-    }
-    Ok(sheet)
+            Ok(sheet)
+        })
+        .collect()
 }
 
 /// Drop the kept headers that say only what the writer writes for that field

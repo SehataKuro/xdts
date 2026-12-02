@@ -163,6 +163,11 @@ pub enum Error {
     /// The sheet has something the format being written cannot hold, and
     /// writing it would mean writing something else in its place.
     Unsupported(String),
+    /// A TDTS file holds this many cuts — a cut and its 兼用カット — and was
+    /// asked for as one [`Sheet`]. Each cut is a sheet of its own, with its
+    /// own cut number; read them all with [`tdts::cuts_from_str`] rather than
+    /// have all but one of them dropped.
+    Cuts(usize),
 }
 
 impl fmt::Display for Error {
@@ -170,6 +175,11 @@ impl fmt::Display for Error {
         match self {
             Error::Parse(s) => write!(f, "parse error: {s}"),
             Error::Unsupported(s) => write!(f, "cannot be written: {s}"),
+            Error::Cuts(n) => write!(
+                f,
+                "this TDTS file holds {n} cuts, each a sheet of its own; \
+                 read them with tdts::cuts_from_str"
+            ),
         }
     }
 }
@@ -422,19 +432,6 @@ pub struct TimeTable {
     /// model, whole. A TDTS header that says only what the writer would write
     /// anyway is not kept.
     pub extra_headers: Vec<json::Value>,
-    /// Which cut of the document this sheet belongs to, counting from 0.
-    ///
-    /// A TDTS file has one `timeSheets[]` entry per cut: the cut itself, and
-    /// one more for each 兼用カット (a cut sharing this sheet) added to it.
-    /// Each entry's `timeTables` are that cut's sheets — the tabs the
-    /// application shows as sheet1, sheet2, … — every one of them a sheet in
-    /// its own right. [`Sheet::tables`] holds all of them in file order, and
-    /// this says which entry each came from, so that the file is written back
-    /// with the same cuts holding the same sheets.
-    ///
-    /// 0 for every sheet of a format that has one cut to a file. XDTS has no
-    /// place for more than one: see [`LossKind::Cuts`].
-    pub cut_index: usize,
     /// The colour the sheet is shown in, as an index into the application's
     /// own list. A TDTS key, and 0 — black — in every sheet seen so far.
     pub color: u32,
@@ -567,7 +564,8 @@ pub struct Sheet {
     /// The name on the sheet. Written to `operatorName`, a key no published
     /// schema has.
     pub operator: String,
-    /// The sheets of this cut.
+    /// The sheets of this cut. In TDTS these are the cut's tabs — sheet1,
+    /// sheet2, … — every one of them a sheet in its own right.
     pub tables: Vec<TimeTable>,
     /// The work slip. A TDTS key with no XDTS counterpart.
     pub work_slip: WorkSlip,

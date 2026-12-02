@@ -11,6 +11,8 @@
 - **数百バイトのファイルでプロセスが落ちる**：40億コマを名乗る XDTS を DiTiS に書くとメモリ確保に失敗して abort していました。セルの並びや台詞の範囲が巨大なシーン、フレーム番号がオーバーフローするシーン、タグの入れ子が深いシーン（スタックオーバーフロー）も同様でした。どれもエラーを返します
 - XDTS の読み込みが欄4をセル欄として読んでいました。欄4は TDTS の欄で、XDTS では知らない欄として保ちます
 - **TDTS のタブが「リビジョン」として隠れる**：1つの `timeSheet` に複数ある `timeTables` を、最後を現在のシート、それより前を過去のリビジョンとして読んでいたため、最後以外のタブはシートとして見えず、XDTS に変換すると落ちていました。東映デジタルタイムシート v2.45.0 で確かめると、これはリビジョンではなく**タブ**（`sheet1`, `sheet2`, …）で、どれも同等のシートです。今はすべて `Sheet::tables` に読みます（issue #22）
+- **兼用カットのヘッダが上書きされる**：兼用カットのある TDTS は、最初のカットのヘッダ（カット番号・シーン・話数・作業伝票）をすべてのカットに書いていました。兼用カットはそれぞれ自分のヘッダを持ちます。今はカットごとに `Sheet` を1つとして読み書きします
+- 中身の無いシートを TDTS に書くと、アプリが書かない `fields` を足していました
 
 ### 追加
 
@@ -18,15 +20,17 @@
 - `examples/convert` が失われるものを表示し、`--strict` で1つでも失われる出力を書かなくなりました
 - `MAX_FRAMES`（100万コマ）と `ditis::MAX_CELLS`（1,000万値）
 - `Format::Sts`（`Sheet::losses` で書き先に指定するため。`read_from` にはなりません）
-- テスト：東映デジタルタイムシート v2.45.0 が保存した、兼用カットとタブを持つ TDTS（`tests/data/tabs_v10.tdts`）。読んで書き戻すとバイト一致する
+- テスト：東映デジタルタイムシート v2.45.0 が保存した、兼用カットとタブを持つ TDTS（`tests/data/tabs_v10.tdts`）と、兼用カットごとにカット番号を持つ TDTS（`tests/data/cuts_v10.tdts`）。読んで書き戻すとバイト一致する
 - テスト：CLIP STUDIO PAINT EX 5.1.5 が書き出した XDTS 3枚（`tests/data/csp_5_1_5_*.xdts`）と `tests/csp_5_1_5.rs`。カメラワーク欄・中割記号・途中の空セル・同じセルの指定し直しを、アプリケーションの実物で確かめる
 - テスト：`tests/p1.rs`（印と絵の番号の組）、`tests/losses.rs`、`tests/robustness.rs`、AE_RemapTria の STS（`tests/data/remaptria_sjis.sts`、MIT）
 - FORMATS.md：公式資料の再確認（version 11 は存在しないこと、CSP Ver.1.13.0 のリリースノート）、他のアプリケーションの対応表、手動検証のチェックリスト、今後の開発項目
 
 ### 互換性のない変更
 
-- `TimeTable::revisions` をやめ、`TimeTable::cut_index`（TDTS のどのカット＝`timeSheet` に属するか）を加えました。`LossKind::Revisions` は `LossKind::Cuts` に替わりました
-- TDTS の書き出しは、`cut_index` が同じタイムテーブルを1つの `timeSheet` にまとめます。以前はタイムテーブル1つにつき `timeSheet` を1つ書いていたので、XDTS など1カットの形式から来た複数のタイムテーブルは、今は1つのカットのタブになります
+- `TimeTable::revisions` と `LossKind::Revisions` をやめました。1つの `timeSheet` の `timeTables` は、すべて `Sheet::tables` に入ります
+- **`Sheet` は1つのカット**です。兼用カットのある TDTS は `tdts::cuts_from_str`（`Vec<Sheet>`）で読み、`tdts::cuts_to_string` / `cuts_to_value` で書きます。`tdts::from_str` と、形式を問わない `from_str` / `from_bytes` は、兼用カットのあるファイルを新しい `Error::Cuts(n)` で断ります
+- TDTS の書き出しは、`Sheet` のタイムテーブルをすべて1つの `timeSheet` のタブとして書きます。以前はタイムテーブル1つにつき `timeSheet` を1つ書いていたので、XDTS など1カットの形式から来た複数のタイムテーブルは、今は1つのカットのタブになります
+- `examples/convert` は、兼用カットのある TDTS を TDTS 以外に書くとき、カットごとに番号付きのファイル（`out_1.xdts` など）を書きます
 - `TimeTable` に `extra_fields` と `extra_headers` が増えました。構造体リテラルには `..Default::default()` を付けてください
 - `ditis::to_string` と `ditis::to_value` が `Result` を返します（`MAX_CELLS` を超えるシートは `Error::Unsupported`）
 - `xdts::time_table_from_value` が `Result` を返します（`MAX_FRAMES` を超えるコマは `Error::Parse`）

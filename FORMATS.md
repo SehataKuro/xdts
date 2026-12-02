@@ -51,7 +51,7 @@
   - CSP に無いキー：直下の `free`、`timeTables[]` の `footDummykomas`・`headDummykomas`、`data[]` の `fontColorId`
   - `workSlip` は `{ memo, processes[3]{assistant, chief, director, free, freeRole}, works[]{enable, tracks[]{artist, numberOfSheets}} }`。担当者は `artist`、枚数は `numberOfSheets`（値を入れた実物はまだ無い）
   - **同じファイルに上書き保存しても `timeTables` は増えない**
-  - **兼用カットとタブ**（issue #22、`incoming/tdts/kenyou/`）：[タイムシート]→[兼用カット追加] で増えるのは **`timeSheets[]`**（兼用カット1つが `timeSheet` 1つ）。1つの `timeSheet` の **`timeTables` はシートのタブ**（`sheet1`, `sheet2`, … とタブの `+` で足す。「シート追加」で別のタブの中身を写して始められる）。どのタブも同等に編集でき、**XDTS へは表示中のタブ1枚だけ**が書き出される。リビジョン（保存の履歴）ではない。このクレートは `TimeTable::cut_index` でカットを覚え、タブはすべて `Sheet::tables` に読む。基準ファイルは `tests/data/tabs_v10.tdts`（3カット、3つ目にタブ3つ）
+  - **兼用カットとタブ**（issue #22、`incoming/tdts/kenyou/`）：[タイムシート]→[兼用カット追加] で増えるのは **`timeSheets[]`**（兼用カット1つが `timeSheet` 1つ）。1つの `timeSheet` の **`timeTables` はシートのタブ**（`sheet1`, `sheet2`, … とタブの `+` で足す。「シート追加」で別のタブの中身を写して始められる）。どのタブも同等に編集でき、**XDTS へは表示中のタブ1枚だけ**が書き出される。リビジョン（保存の履歴）ではない。**兼用カットはカットごとに自分のヘッダ（カット番号・シーン・話数）を持つ**。中身の無いシートには `fields` キーが無い。XDTS の書き出しには `header` が無い。このクレートは1カットを1つの `Sheet` とし（`tdts::cuts_from_str` / `cuts_to_string`）、タブはすべて `Sheet::tables` に読む。基準ファイルは `tests/data/tabs_v10.tdts`（3カット、3つ目にタブ3つ）と `tests/data/cuts_v10.tdts`（カット 12 と兼用カット 13）
   - このクレートは3枚とも読め、TDTS は書き戻すと**バイト一致**する
 
 ### STS（シラヘイタイムシート）
@@ -135,7 +135,7 @@ TNZ は `cargo run --example convert -- scene.tnz out.xdts` で手元のシー�
 
 ### 限界
 
-- **TDTS**：仕様書が無く、基準は実物の形を写したもの（`saved_v10.tdts`、欄0にセル）と、東映 DTS v2.45.0 で兼用カットとタブを足して保存したもの（`tabs_v10.tdts`）です。欄4の扱いは実物の形と手で組んだファイルに基づきます。兼用カットが自分のカット番号を持つファイルはまだ無く、そのヘッダは最初のカットのものに置き換わります。読む欄の中のフレームや `data` にある知らないキーは保ちません
+- **TDTS**：仕様書が無く、基準は実物の形を写したもの（`saved_v10.tdts`、欄0にセル）と、東映 DTS v2.45.0 で兼用カットとタブを足して保存したもの（`tabs_v10.tdts`・`cuts_v10.tdts`）です。欄4の扱いは実物の形と手で組んだファイルに基づきます。兼用カットのあるファイルはカットごとの `Sheet` として読み書きし、カットごとのヘッダを保ちます（`cuts_v10.tdts`）。読む欄の中のフレームや `data` にある知らないキーは保ちません
 - **XDTS**：実物との照合は CLIP STUDIO PAINT EX 5.1.5 の書き出し（version 5、カメラワーク欄あり）です。アプリケーションが書いた version 10 のファイルは `tests/data/` にありません（5.1.5 はカメラ位置があっても 5 と書きます）
 - **STS**：元のアプリケーションも、それが書いたと確かなファイルも手元に無く、元のアプリとの互換は remaping の実装を読んだことだけが根拠です。Shift_JIS は CP932 として読み、変換表は Python の `cp932` コーデックから生成したものです（`python3 tools/gen-cp932.py` で再生成して一致を確かめられます）。書き出す列名は UTF-8 なので、日本語の列名は元のアプリでは化けるはずです。256 コマ以上のシートは DiTiS では開けません
 - **DiTiS**：動かしたのは DiTiS の関数で、アプリそのもの（Tauri の画面やファイル I/O）ではありません。バイト単位の往復は、DiTiS の新規シートと XDTS から取り込んだシートの2つの形で確かめています。セルを変えた後の `data` はモデルから書き直すので、空のコマの `×` と `""` の区別はそこで失われます（DiTiS にとっては同じ）。台詞・カメラ欄と p1 の印は書きません

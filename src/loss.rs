@@ -1,7 +1,7 @@
 //! What writing a sheet in another format would leave behind.
 //!
 //! Every format here holds things the others do not: TDTS a work slip and
-//! several cuts to a file, XDTS the dialogue and the camera, DiTiS a frame rate,
+//! dummy frames, XDTS the dialogue and the camera, DiTiS a frame rate,
 //! none of them all of each other's. A writer leaves out what its format has
 //! no place for — that is the format, not a fault — and refuses only what it
 //! could not write without writing something else in its place (see
@@ -75,10 +75,6 @@ pub enum LossKind {
     TextColors,
     /// [`Sheet::work_slip`], the work slip.
     WorkSlip,
-    /// [`TimeTable::cut_index`]: the sheets are split between this many cuts
-    /// (a TDTS cut and its 兼用カット). They are all written, as the sheets of
-    /// one cut.
-    Cuts(usize),
     /// The dialogue field.
     Dialogue,
     /// The camerawork field.
@@ -192,7 +188,6 @@ impl fmt::Display for Loss {
             LossKind::DummyFrames => "the dummy frames".to_string(),
             LossKind::TextColors => "the text colours".to_string(),
             LossKind::WorkSlip => "the work slip".to_string(),
-            LossKind::Cuts(n) => format!("the split of the sheets into {n} cuts"),
             LossKind::Dialogue => "the dialogue".to_string(),
             LossKind::Camera => "the camerawork".to_string(),
             LossKind::Marks => "the key and reference marks (p1)".to_string(),
@@ -330,10 +325,6 @@ impl Sheet {
             if self.show_head_dummy {
                 r.lose(LossKind::DummyFrames, sheet);
             }
-            let cuts = cut_count(self);
-            if cuts > 1 {
-                r.lose(LossKind::Cuts(cuts), sheet);
-            }
         }
 
         // What was kept for the format the sheet came from goes nowhere else.
@@ -367,20 +358,6 @@ impl Sheet {
         }
         r.out
     }
-}
-
-/// How many cuts the sheets are split into, as the TDTS writer splits them:
-/// a new one wherever [`TimeTable::cut_index`] changes from the sheet before.
-pub(crate) fn cut_count(sheet: &Sheet) -> usize {
-    let mut n = 0;
-    let mut last = None;
-    for t in &sheet.tables {
-        if last != Some(t.cut_index) {
-            n += 1;
-            last = Some(t.cut_index);
-        }
-    }
-    n
 }
 
 fn table_losses(r: &mut Report, i: usize, t: &TimeTable, foreign: Option<Format>) {

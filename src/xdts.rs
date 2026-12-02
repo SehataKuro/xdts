@@ -691,11 +691,10 @@ pub(crate) fn time_table_from_value_with(
         dialogue,
         camera,
         // Set by the readers, which know which format's keys are which, and
-        // by the TDTS reader, which is the only place a sheet has a cut of
-        // its own or a `timeSheets[]` entry to be read out of.
+        // by the TDTS reader, which is the only place a sheet has a
+        // `timeSheets[]` entry to be read out of.
         extra: extra_of(tt, known),
         sheet_extra: Vec::new(),
-        cut_index: 0,
         // TDTS keys, read here because both formats' time tables are decoded
         // by this one function. XDTS has none of them and simply has none.
         color: tt.get("color").and_then(|c| c.as_index()).unwrap_or(0),
