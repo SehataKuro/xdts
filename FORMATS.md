@@ -42,7 +42,7 @@
 - 公開仕様・公開スキーマは**見つかっていない**
 - **実物**：東映アニメーション デジタルタイムシートが保存したシート1枚（version 10）。リポジトリには入れず、同じ形で中身を架空にした `tests/data/saved_v10.tdts` を基準にしている
 - 動画欄（CELL欄）の存在：上の CSP Ver.1.13.0 のリリースノート（公式）
-- **第三者実装**：DiTiS の [FORMATS.md](https://github.com/MisakiAkatsuki/ditis/blob/main/FORMATS.md) が参照する [remaping の lib_TDTS.js](https://github.com/kiyo-nekomataya/remaping/blob/master/www/nas/lib/lib_TDTS.js)。リビジョン履歴と、CELL 欄が欄4であることはこれによる。公式仕様ではない。DiTiS の FORMATS.md が TDTS の version に挙げる 11 は、DiTiS 初期版自身の出力と考えられる（上記）
+- **第三者実装**：DiTiS の [FORMATS.md](https://github.com/MisakiAkatsuki/ditis/blob/main/FORMATS.md) が参照する [remaping の lib_TDTS.js](https://github.com/kiyo-nekomataya/remaping/blob/master/www/nas/lib/lib_TDTS.js)。CELL 欄が欄4であることはこれによる（実物でも確かめた。下記）。以前はリビジョン履歴の読み方もこれによっていたが、実物と合わなかった（下記）。公式仕様ではない。DiTiS の FORMATS.md が TDTS の version に挙げる 11 は、DiTiS 初期版自身の出力と考えられる（上記）
 - **実物（東映 DTS v2.45.0、Windows）**：架空のシートを保存・書き出したものを `incoming/tdts/` に置いた（issue #14）。分かったこと：
   - `timeTableHeaders` には欄0〜5 が常に並ぶ。0 = ACTION（`A`, `Amask`）、1・2 = 画面に無し（名前は空）、3 = SOUND（`S1`, `S2`）、**4 = CELL（動画欄、`a`〜`g`）**、5 = CAM（`1`, `2`）。**欄4 が CELL であることを実物で確かめた**。ACTION と CELL の両方に値があるシートは欄0 と欄4 の2つの `fields` 要素になる
   - **XDTS に書き出すと、ACTION 欄・CELL 欄のどちらを書き出しても中身は `fieldId` 0 になる**。`timeTableHeaders` には欄0・3・5 が残り、CAM の列名は `CAM1`, `CAM2` に変わる
@@ -50,7 +50,8 @@
   - 整形は字下げ4・`": "`・末尾に改行あり・LF・BOM 無し。CSP の XDTS とは別物
   - CSP に無いキー：直下の `free`、`timeTables[]` の `footDummykomas`・`headDummykomas`、`data[]` の `fontColorId`
   - `workSlip` は `{ memo, processes[3]{assistant, chief, director, free, freeRole}, works[]{enable, tracks[]{artist, numberOfSheets}} }`。担当者は `artist`、枚数は `numberOfSheets`（値を入れた実物はまだ無い）
-  - **同じファイルに上書き保存しても `timeTables` は増えない**。複数になるのは [タイムシート]→[兼用カット追加] の兼用カットらしい
+  - **同じファイルに上書き保存しても `timeTables` は増えない**
+  - **兼用カットとタブ**（issue #22、`incoming/tdts/kenyou/`）：[タイムシート]→[兼用カット追加] で増えるのは **`timeSheets[]`**（兼用カット1つが `timeSheet` 1つ）。1つの `timeSheet` の **`timeTables` はシートのタブ**（`sheet1`, `sheet2`, … とタブの `+` で足す。「シート追加」で別のタブの中身を写して始められる）。どのタブも同等に編集でき、**XDTS へは表示中のタブ1枚だけ**が書き出される。リビジョン（保存の履歴）ではない。このクレートは `TimeTable::cut_index` でカットを覚え、タブはすべて `Sheet::tables` に読む。基準ファイルは `tests/data/tabs_v10.tdts`（3カット、3つ目にタブ3つ）
   - このクレートは3枚とも読め、TDTS は書き戻すと**バイト一致**する
 
 ### STS（シラヘイタイムシート）
@@ -102,7 +103,7 @@
 
 | コマンド | 何を確かめるか |
 |---|---|
-| `cargo test` | `tests/formats.rs`（XDTS・TDTS：往復、実物とのバイト一致、キー構成、リビジョン、p1、知らないキー・欄、version 11）、`tests/p1.rs`（印と絵の番号の組）、`tests/losses.rs`（変換で失われるものの一覧と、それが書き出しの失敗と一致すること）、`tests/robustness.rs`（壊れた・巨大な・深いファイル）、`tests/sts_tnz.rs`（STS：DiTiS 形・remaping 形・AE_RemapTria のファイル、書けない値の拒否。TNZ：OpenToonz の書き出しと同じ解釈）、`tests/ditis.rs`（DiTiS が書いたファイルの往復・読み込み）、各モジュール内のテスト、README のコード例 |
+| `cargo test` | `tests/formats.rs`（XDTS・TDTS：往復、実物とのバイト一致、キー構成、カットとタブ、p1、知らないキー・欄、version 11）、`tests/p1.rs`（印と絵の番号の組）、`tests/losses.rs`（変換で失われるものの一覧と、それが書き出しの失敗と一致すること）、`tests/robustness.rs`（壊れた・巨大な・深いファイル）、`tests/sts_tnz.rs`（STS：DiTiS 形・remaping 形・AE_RemapTria のファイル、書けない値の拒否。TNZ：OpenToonz の書き出しと同じ解釈）、`tests/ditis.rs`（DiTiS が書いたファイルの往復・読み込み）、各モジュール内のテスト、README のコード例 |
 | `cargo test --test json_oracle` | 同梱の JSON 読み書きを `serde_json`（テスト時だけの依存）と数千の文書で突き合わせる |
 | `node tools/check-ditis.mjs /path/to/ditis` | DiTiS のチェックアウトから関数を取り出して Node で動かし、STS と DiTiS 独自形式をこのクレート（`cargo run --example convert`）と突き合わせる。8項目。下を参照 |
 | CI（`.github/workflows/ci.yml`） | fmt・clippy・doc を警告なしで、`cargo test` を Linux と Windows で（fixture の改行がバイト単位で届くか）、`rust-version`（1.85）でのビルド |
@@ -125,16 +126,16 @@ TNZ は `cargo run --example convert -- scene.tnz out.xdts` で手元のシー�
 | 形式 | 実物 | 第三者実装 | 合成 |
 |---|---|---|---|
 | XDTS | CSP EX 5.1.5 の書き出し3枚（カメラ・中割・空セル入り）とバイト一致。それより前の CSP の書き出し（v5、版不明）の形も読む | OpenToonz の `xdtsio.cpp`（p1） | `synthetic_v5.xdts`（読み込みのみ） |
-| TDTS | 東映 DTS の保存シート（v10）とバイト一致 | remaping / DiTiS（リビジョン、欄4） | `synthetic_v7.tdts`（読み込みのみ）、手で組んだ欄4と両方のセル欄 |
+| TDTS | 東映 DTS の保存シート（v10）とバイト一致 | remaping / DiTiS（欄4） | `synthetic_v7.tdts`（読み込みのみ）、手で組んだ欄4と両方のセル欄 |
 | STS | AE_RemapTria のサンプル（書き手は不明） | DiTiS を実行（バイト一致）、remaping を読解 | remaping 形（u16・Shift_JIS）のファイル |
 | DiTiS | DiTiS のコードを実行（新規シート・取り込んだシートともバイト一致） | — | 古い `{id, name}` 形のファイル |
 | TNZ | 公式サンプル3本（OpenToonz 1.2.0、リポジトリ外） | OpenToonz のソースを読解 | `synthetic.tnz` |
 
-公開されているリポジトリでも実物のサンプルを探しました（2026-11-29）。CSP が書いたと見られる version 5 の XDTS（[Ptheusr/Leveling](https://github.com/Ptheusr/Leveling) の `slime cỏ.xdts`、AGPL-3.0 のため取り込まず）と、OpenToonz 系の出力と見られる最小の XDTS（[opentoonz/ppm](https://github.com/opentoonz/ppm) の `c0001_LO_ts.xdts`）はこのクレートで読めて、XDTS で往復することを確認しました（リポジトリには入れていません）。**version 10・11、p1、台詞欄・カメラ欄、TDTS の複数シート・リビジョン・欄4・作業伝票を持つ実物は見つかりませんでした。**
+公開されているリポジトリでも実物のサンプルを探しました（2026-11-29）。CSP が書いたと見られる version 5 の XDTS（[Ptheusr/Leveling](https://github.com/Ptheusr/Leveling) の `slime cỏ.xdts`、AGPL-3.0 のため取り込まず）と、OpenToonz 系の出力と見られる最小の XDTS（[opentoonz/ppm](https://github.com/opentoonz/ppm) の `c0001_LO_ts.xdts`）はこのクレートで読めて、XDTS で往復することを確認しました（リポジトリには入れていません）。**version 10・11、p1、台詞欄・カメラ欄、TDTS の複数シート・欄4・作業伝票を持つ実物は見つかりませんでした（のちに東映 DTS で自分で作った。`incoming/tdts/`）。**
 
 ### 限界
 
-- **TDTS**：仕様書が無く、実物は1枚（1シート1リビジョン、欄0にセル）です。リビジョン履歴と欄4の扱いは第三者の記述と手で組んだファイルだけに基づいていて、完全な準拠とは言えません。読む欄の中のフレームや `data` にある知らないキーは保ちません
+- **TDTS**：仕様書が無く、基準は実物の形を写したもの（`saved_v10.tdts`、欄0にセル）と、東映 DTS v2.45.0 で兼用カットとタブを足して保存したもの（`tabs_v10.tdts`）です。欄4の扱いは実物の形と手で組んだファイルに基づきます。兼用カットが自分のカット番号を持つファイルはまだ無く、そのヘッダは最初のカットのものに置き換わります。読む欄の中のフレームや `data` にある知らないキーは保ちません
 - **XDTS**：実物との照合は CLIP STUDIO PAINT EX 5.1.5 の書き出し（version 5、カメラワーク欄あり）です。アプリケーションが書いた version 10 のファイルは `tests/data/` にありません（5.1.5 はカメラ位置があっても 5 と書きます）
 - **STS**：元のアプリケーションも、それが書いたと確かなファイルも手元に無く、元のアプリとの互換は remaping の実装を読んだことだけが根拠です。Shift_JIS は CP932 として読み、変換表は Python の `cp932` コーデックから生成したものです（`python3 tools/gen-cp932.py` で再生成して一致を確かめられます）。書き出す列名は UTF-8 なので、日本語の列名は元のアプリでは化けるはずです。256 コマ以上のシートは DiTiS では開けません
 - **DiTiS**：動かしたのは DiTiS の関数で、アプリそのもの（Tauri の画面やファイル I/O）ではありません。バイト単位の往復は、DiTiS の新規シートと XDTS から取り込んだシートの2つの形で確かめています。セルを変えた後の `data` はモデルから書き直すので、空のコマの `×` と `""` の区別はそこで失われます（DiTiS にとっては同じ）。台詞・カメラ欄と p1 の印は書きません
@@ -165,7 +166,7 @@ TVPaint のファイルの実物は見つかっていません。XDTS への出�
 
 1. **（済み：5.1.5 で確認。上の「実物（CSP EX 5.1.5）」）CLIP STUDIO PAINT EX（1.13.0 以降）で version 10**：2D カメラフォルダーに位置・拡大率・回転のキーを2つ以上と範囲ラベルを付け、セルのトラックを2本（途中に空セル、中割ラベル付きのコマ）作って「タイムシート情報」を書き出す。確かめること：`version`、カメラワーク欄の `values` の並びと単位、範囲ラベルの書き方、中割ラベルが何になるか、キーの順序
 2. **（5.1.5 には台詞の機能が無く、確かめられない）CLIP STUDIO PAINT EX で台詞**：台詞を入れたシートを書き出し、欄3が出るか、どの形か
-3. **東映デジタルタイムシート**（カメラ情報を含むシートを XDTS に書き出したときの `version` も。10 を書くなら 10 は使われている番号で、CSP が 5 にしているのは互換のためという読みが強まる）：ACTION 欄と CELL 欄の両方にセルを入れて保存（TDTS）。欄4であることと、両方の欄があるときの保存の形。シートを2回保存してリビジョンが `timeTables` に並ぶか。作業伝票に担当者と枚数を入れたもの。同じシートを XDTS で書き出したもの
+3. **東映デジタルタイムシート**（カメラ情報を含むシートを XDTS に書き出したときの `version` も。10 を書くなら 10 は使われている番号で、CSP が 5 にしているのは互換のためという読みが強まる）：ACTION 欄と CELL 欄の両方にセルを入れて保存（TDTS）。欄4であることと、両方の欄があるときの保存の形。シートを2回保存して `timeTables` が増えるか（増えない。複数になるのはタブ）。作業伝票に担当者と枚数を入れたもの。同じシートを XDTS で書き出したもの
 4. **OpenToonz**：サウンド列を2つのセル列の間に置いたシーンを保存し、XDTS に書き出す（両方のファイル）。サウンド列が空の列になることの実物での確認。原画・中割参考のセルマークを付けた列も入れて p1 の出力を確認
 5. **Tahoma2D**：暗黙のホールドを有効にしてストップフレームを入れたシーンと、その XDTS 書き出し
 6. **TVPaint Animation（12.1 以降）**：2〜3レイヤー・24コマ程度、途中に空の画像（X）、Roles（原画、未完の中割、完了した中割、Breakdown）、カメラレイヤーに位置・ズーム・回転のキーと Movement Type のキー、Dialogue 列に台詞1つ。同じ内容を Action 列と Cell 列でそれぞれ書き出す（2ファイル）

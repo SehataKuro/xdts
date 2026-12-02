@@ -422,16 +422,19 @@ pub struct TimeTable {
     /// model, whole. A TDTS header that says only what the writer would write
     /// anyway is not kept.
     pub extra_headers: Vec<json::Value>,
-    /// The earlier revisions of this sheet, oldest first.
+    /// Which cut of the document this sheet belongs to, counting from 0.
     ///
-    /// TDTS keeps the history of a sheet beside it: the `timeTables` of one
-    /// `timeSheet` are the same sheet saved over and over, and the last is
-    /// the current one. This table is that current one, and these are the
-    /// ones before it. A revision's own `revisions` is empty.
+    /// A TDTS file has one `timeSheets[]` entry per cut: the cut itself, and
+    /// one more for each 兼用カット (a cut sharing this sheet) added to it.
+    /// Each entry's `timeTables` are that cut's sheets — the tabs the
+    /// application shows as sheet1, sheet2, … — every one of them a sheet in
+    /// its own right. [`Sheet::tables`] holds all of them in file order, and
+    /// this says which entry each came from, so that the file is written back
+    /// with the same cuts holding the same sheets.
     ///
-    /// XDTS has nowhere for them, so they survive one format and not the
-    /// other.
-    pub revisions: Vec<TimeTable>,
+    /// 0 for every sheet of a format that has one cut to a file. XDTS has no
+    /// place for more than one: see [`LossKind::Cuts`].
+    pub cut_index: usize,
     /// The colour the sheet is shown in, as an index into the application's
     /// own list. A TDTS key, and 0 — black — in every sheet seen so far.
     pub color: u32,

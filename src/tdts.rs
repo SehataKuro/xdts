@@ -39,20 +39,30 @@
 //! no saved sheet has either. Both came from following another editor's
 //! sample file as though it were the format.
 //!
-//! # Sheets and revisions
+//! # Cuts and sheets
 //!
-//! The `timeTables` inside one `timeSheet` are **revisions of that one
-//! sheet**, not separate sheets: the application shows the latest and keeps
-//! the earlier ones when it saves. Several sheets are several `timeSheets`.
+//! Each `timeSheets[]` entry is a **cut**: the cut the file was made for,
+//! and one more for each 兼用カット (a cut sharing the sheet) added with
+//! タイムシート → 兼用カット追加. Each has its own header and `free`.
 //!
-//! So [`from_str`] reads the last time table of each `timeSheet` as the sheet
-//! and the ones before it into [`TimeTable::revisions`], and [`to_value`]
-//! writes one `timeSheet` per time table with its history back in front of
-//! it. A file with a history keeps it.
+//! The `timeTables` inside one entry are **that cut's sheets**: the tabs the
+//! application shows as sheet1, sheet2, …, each added with the tab bar's `+`.
+//! Every one of them is a sheet in its own right, which the application
+//! edits and exports to XDTS alike — the export writes whichever tab is
+//! showing — and keeps in the order of the tabs. Saving the file again adds
+//! nothing to either list.
 //!
-//! The only description of this that could be found is a third party's, in
-//! the DiTiS editor's notes on the format, and every sheet seen so far has
-//! one revision in one `timeSheet`, so it does not settle the question.
+//! So [`from_str`] reads every time table of every entry into
+//! [`Sheet::tables`], in file order, and notes in [`TimeTable::cut_index`]
+//! which entry it came from; [`to_value`] writes one entry per run of tables
+//! with the same `cut_index`. A sheet from a format with one cut to a file is
+//! one cut, with all its tables as its tabs.
+//!
+//! This was checked against the application itself (v2.45.0): the files in
+//! `incoming/tdts/kenyou/` were saved with cuts and tabs added, and
+//! `tests/data/tabs_v10.tdts` is one of them. An earlier version of this
+//! crate followed a third party's notes and read the tabs before the last as
+//! earlier revisions of it, which turned every tab but one into history.
 //!
 //! The sheet's `direction` — the written instruction above the columns — and
 //! the time table's own `name` are kept as they were read. Writing a fixed
@@ -424,8 +434,8 @@ pub fn header(sheet: &Sheet) -> Value {
     finish(h, sheet, &sheet.header_extra)
 }
 
-/// One `timeSheets[]` entry: a sheet, and the one revision of it this crate
-/// has.
+/// One `timeSheets[]` entry: a cut, and its sheets. `table` is the first of
+/// them, which holds what was kept of the entry.
 fn time_sheet(sheet: &Sheet, table: Option<&TimeTable>, tables: Vec<Value>) -> Value {
     let ts = Value::obj()
         .with("header", header(sheet))
@@ -445,25 +455,28 @@ fn time_sheet(sheet: &Sheet, table: Option<&TimeTable>, tables: Vec<Value>) -> V
 
 /// The whole document, ready to be written.
 pub fn to_value(sheet: &Sheet) -> Value {
-    // One `timeSheet` per time table, because the `timeTables` inside one of
-    // them are revisions of a single sheet and not sheets of their own.
-    // Putting several tables in one would say they are the same sheet saved
-    // over and over, and an application that shows only the latest would show
-    // one of them and hide the rest.
-    let mut sheets: Vec<Value> = sheet
-        .tables
+    // One `timeSheet` per cut, holding that cut's sheets — its tabs — in
+    // order. A new cut starts wherever `cut_index` changes, so a sheet that
+    // came from XDTS, every table of it in cut 0, is one cut with several
+    // sheets, as an XDTS file with one header is.
+    let mut groups: Vec<Vec<&TimeTable>> = Vec::new();
+    for t in &sheet.tables {
+        match groups.last_mut() {
+            Some(g) if g[0].cut_index == t.cut_index => g.push(t),
+            _ => groups.push(vec![t]),
+        }
+    }
+    let mut sheets: Vec<Value> = groups
         .iter()
-        .enumerate()
-        .map(|(i, t)| {
-            // The history first, the current sheet last, which is the order
-            // the application saves them in and reads them back by.
-            let mut tables: Vec<Value> = t
-                .revisions
+        .map(|g| {
+            // A tab with no name of its own is named for its place in its
+            // cut, as the application names them.
+            let tables = g
                 .iter()
-                .map(|r| time_table(r, sheet, i))
+                .enumerate()
+                .map(|(i, t)| time_table(t, sheet, i))
                 .collect();
-            tables.push(time_table(t, sheet, i));
-            time_sheet(sheet, Some(t), tables)
+            time_sheet(sheet, Some(g[0]), tables)
         })
         .collect();
     // A sheet with nothing in it is still a document with a header.
@@ -534,9 +547,10 @@ pub fn from_str(text: &str) -> Result<Sheet, Error> {
     let Some(first) = sheets.first() else {
         return Err(Error::Parse("timeSheets is empty".into()));
     };
-    // Every sheet in the file is read, one time table each. The header is the
-    // first sheet's: this crate has one header per document, and the sheets of
-    // a file are the sheets of a cut.
+    // The header is the first cut's: this crate has one header per document,
+    // and writes it into every cut. Every 兼用カット saved so far has had the
+    // same header as its first cut; one with a cut number of its own has not
+    // been seen, and would come back with the first cut's.
     let mut sheet = xdts::sheet_from_header(first);
     sheet.version = file_version;
     sheet.read_from = Some(Format::Tdts);
@@ -544,32 +558,32 @@ pub fn from_str(text: &str) -> Result<Sheet, Error> {
     if let Some(h) = first.get("header") {
         read_header(&mut sheet, h);
     }
-    for ts in sheets {
-        let revisions = ts
+    // Each entry is a cut, and each of its time tables is one of that cut's
+    // sheets — a tab in the application, with nothing to say one of them is
+    // more current than the others. All of them are read.
+    for (cut, ts) in sheets.iter().enumerate() {
+        let tables = ts
             .get("timeTables")
             .and_then(|t| t.as_array())
             .unwrap_or(&[]);
-        // The last revision is the current sheet; the ones before it are the
-        // history the application keeps, and are kept here too so that saving
-        // the file again does not throw them away.
-        if let Some((latest, earlier)) = revisions.split_last() {
+        for (i, tt) in tables.iter().enumerate() {
             if sheet.operator.is_empty() {
-                sheet.operator = xdts::operator_of(latest);
+                sheet.operator = xdts::operator_of(tt);
             }
-            let read = |tt: &Value| -> Result<TimeTable, Error> {
-                let mut t = xdts::time_table_from_value_with(tt, TABLE_KEYS, true)?;
-                forget_default_headers(&mut t);
-                Ok(t)
-            };
-            let mut table = read(latest)?;
-            table.revisions = earlier.iter().map(read).collect::<Result<_, _>>()?;
-            table.sheet_extra = xdts::extra_of(ts, SHEET_KEYS);
-            // An empty `free` is what the writer puts in every sheet anyway,
-            // so it is nothing to keep, and keeping it would make a sheet read
-            // twice differ from the sheet read once.
-            table
-                .sheet_extra
-                .retain(|(k, v)| !(k == "free" && matches!(v, Value::Object(m) if m.is_empty())));
+            let mut table = xdts::time_table_from_value_with(tt, TABLE_KEYS, true)?;
+            forget_default_headers(&mut table);
+            table.cut_index = cut;
+            // What the entry itself had beside its header and its sheets goes
+            // with its first sheet, which is the one the writer takes it from.
+            if i == 0 {
+                table.sheet_extra = xdts::extra_of(ts, SHEET_KEYS);
+                // An empty `free` is what the writer puts in every entry
+                // anyway, so it is nothing to keep, and keeping it would make
+                // a sheet read twice differ from the sheet read once.
+                table.sheet_extra.retain(|(k, v)| {
+                    !(k == "free" && matches!(v, Value::Object(m) if m.is_empty()))
+                });
+            }
             sheet.tables.push(table);
         }
     }
@@ -583,9 +597,6 @@ pub fn from_str(text: &str) -> Result<Sheet, Error> {
 fn forget_default_headers(t: &mut TimeTable) {
     let defaults = default_headers(t.cell_field);
     t.extra_headers.retain(|h| !defaults.contains(h));
-    for r in &mut t.revisions {
-        forget_default_headers(r);
-    }
 }
 
 /// The parts of a sheet header XDTS does not have, and the keys in it this

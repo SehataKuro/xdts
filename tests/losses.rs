@@ -75,7 +75,6 @@ fn everything() -> Sheet {
         direction: "◇PAN A→B".into(),
         color: 1,
         head_dummy: 24,
-        revisions: vec![TimeTable::default()],
         ..TimeTable::default()
     };
     Sheet {
@@ -104,7 +103,6 @@ fn each_format_loses_what_it_has_no_place_for() {
             Direction,
             SheetColor,
             DummyFrames,
-            Revisions(1),
             TextColors
         ]
     );
@@ -120,7 +118,6 @@ fn each_format_loses_what_it_has_no_place_for() {
             Direction,
             SheetColor,
             DummyFrames,
-            Revisions(1),
             Dialogue,
             Camera,
             TextColors,
@@ -138,6 +135,38 @@ fn each_format_loses_what_it_has_no_place_for() {
         refused[0].to_string(),
         "sheet 1 \"cut012\", column 1 \"A\", frame 5: STS holds drawing numbers from 1 to 65535, not \"a0001\""
     );
+}
+
+/// The cuts a TDTS file is split into — a cut and its 兼用カット — are lost to
+/// every other format, once for the sheet, and all the sheets are still
+/// written. A sheet whose tables are all in one cut loses nothing for it.
+#[test]
+fn the_split_into_cuts_is_lost_outside_tdts() {
+    let table = |cut_index| TimeTable {
+        duration: 6,
+        cut_index,
+        ..TimeTable::default()
+    };
+    let shared = Sheet {
+        tables: vec![table(0), table(1), table(1)],
+        ..Sheet::default()
+    };
+    assert!(shared.losses(Format::Tdts).is_empty());
+    for to in [Format::Xdts, Format::Ditis] {
+        let losses = shared.losses(to);
+        assert_eq!(kinds(&losses), [LossKind::Cuts(2)], "{to:?}");
+        assert_eq!(losses[0].table, None);
+        assert!(!losses[0].refused);
+    }
+    assert_eq!(
+        shared.losses(Format::Xdts)[0].to_string(),
+        "XDTS has no place for the split of the sheets into 2 cuts; left out"
+    );
+    let one_cut = Sheet {
+        tables: vec![table(0), table(0)],
+        ..Sheet::default()
+    };
+    assert!(one_cut.losses(Format::Xdts).is_empty());
 }
 
 /// Only what the sheet holds: a sheet of nothing but cells loses nothing in
