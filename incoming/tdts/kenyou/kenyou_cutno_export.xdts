@@ -1,0 +1,66 @@
+exchangeDigitalTimeSheet Save Data
+{
+    "free": {
+    },
+    "timeTables": [
+        {
+            "duration": 144,
+            "fields": [
+                {
+                    "fieldId": 0,
+                    "tracks": [
+                        {
+                            "frames": [
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "5"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 0
+                                }
+                            ],
+                            "trackNo": 0
+                        }
+                    ]
+                }
+            ],
+            "footDummykomas": 24,
+            "headDummykomas": 24,
+            "name": "sheet1",
+            "timeTableHeaders": [
+                {
+                    "fieldId": 0,
+                    "names": [
+                        "A",
+                        "B",
+                        "C",
+                        "D",
+                        "E",
+                        "F",
+                        "G"
+                    ]
+                },
+                {
+                    "fieldId": 3,
+                    "names": [
+                        "S1",
+                        "S2"
+                    ]
+                },
+                {
+                    "fieldId": 5,
+                    "names": [
+                        "CAM1",
+                        "CAM2"
+                    ]
+                }
+            ]
+        }
+    ],
+    "version": 10
+}
