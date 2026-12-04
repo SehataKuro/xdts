@@ -18,6 +18,7 @@
 
 - `Sheet::losses(Format)`：書く前に、そのシートが持っていて書き先に置き場所のないものを `Loss`（種類 `LossKind`・場所・書き出しが断られるか）の一覧で返します。どの形式でも、断られるものを含む一覧と書き出しの失敗が一致することをテストしています
 - `examples/convert` が失われるものを表示し、`--strict` で1つでも失われる出力を書かなくなりました
+- `TimeTable::fps`：OpenToonz のシーンの出力設定と DiTiS のシートから FPS を読み、DiTiS に書きます。30fps のシーンを DiTiS に書くと 24 になっていたのが直ります。24 以外の FPS を XDTS・TDTS・STS に書くと `Sheet::losses` が `LossKind::Fps` を挙げます（DiTiS の `fps` は `LossKind::Keys` に入らなくなりました）
 - `MAX_FRAMES`（100万コマ）と `ditis::MAX_CELLS`（1,000万値）
 - `Format::Sts`（`Sheet::losses` で書き先に指定するため。`read_from` にはなりません）
 - テスト：東映デジタルタイムシート v2.45.0 が保存した、兼用カットとタブを持つ TDTS（`tests/data/tabs_v10.tdts`）と、兼用カットごとにカット番号を持つ TDTS（`tests/data/cuts_v10.tdts`）。読んで書き戻すとバイト一致する
@@ -32,7 +33,7 @@
 - `timeSheets[]` が持つ知らないキー（`free` など）は、`TimeTable::sheet_extra` をやめて、カットの `Sheet::cut_extra` に保ちます
 - TDTS の書き出しは、`Sheet` のタイムテーブルをすべて1つの `timeSheet` のタブとして書きます。以前はタイムテーブル1つにつき `timeSheet` を1つ書いていたので、XDTS など1カットの形式から来た複数のタイムテーブルは、今は1つのカットのタブになります
 - `examples/convert` は、兼用カットのある TDTS を TDTS 以外に書くとき、カットごとに番号付きのファイル（`out_1.xdts` など）を書きます
-- `TimeTable` に `extra_fields` と `extra_headers` が増えました。構造体リテラルには `..Default::default()` を付けてください
+- `TimeTable` に `extra_fields`・`extra_headers`・`fps` が増えました。構造体リテラルには `..Default::default()` を付けてください
 - `ditis::to_string` と `ditis::to_value` が `Result` を返します（`MAX_CELLS` を超えるシートは `Error::Unsupported`）
 - `xdts::time_table_from_value` が `Result` を返します（`MAX_FRAMES` を超えるコマは `Error::Parse`）
 - `MAX_FRAMES` を超える長さ・コマ番号を持つファイルは、どの形式でも `Error::Parse` になります
