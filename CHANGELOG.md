@@ -18,6 +18,7 @@
 
 - `Sheet::losses(Format)`：書く前に、そのシートが持っていて書き先に置き場所のないものを `Loss`（種類 `LossKind`・場所・書き出しが断られるか）の一覧で返します。どの形式でも、断られるものを含む一覧と書き出しの失敗が一致することをテストしています
 - `examples/convert` が失われるものを表示し、`--strict` で1つでも失われる出力を書かなくなりました。兼用カットのある TDTS を TDTS 以外に書くときは、カットごとに番号付きのファイル（`out_1.xdts` など）を書きます
+- 兼用カットを読み書きする `xdts::cuts_from_bytes` / `cuts_from_str`（形式を問わずすべてのカットを `Vec<Sheet>` で返す）、`tdts::cuts_from_str` / `cuts_to_string` / `cuts_to_value`、`Error::Cuts`、`Sheet::cut_extra`
 - `MAX_FRAMES`（100万コマ）と `ditis::MAX_CELLS`（1,000万値）
 - `Format::Sts`（`Sheet::losses` で書き先に指定するため。`read_from` にはなりません）
 - テスト：東映デジタルタイムシート v2.45.0 が保存した、兼用カットとタブを持つ TDTS（`tests/data/tabs_v10.tdts`）と、兼用カットごとにカット番号を持つ TDTS（`tests/data/cuts_v10.tdts`）。読んで書き戻すとバイト一致する
