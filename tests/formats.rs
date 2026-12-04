@@ -18,8 +18,9 @@
 //! the application's files that say so.
 
 use xdts::{
-    json, tdts, xdts as x, Cell, Field, Process, Sheet, TimeTable, Track, ValueTrack, Work,
-    WorkSlip, WorkTrack, WriteOptions, FIELD_CELL_ALT, OPTION_KEYFRAME, OPTION_REFERENCEFRAME,
+    json, tdts, xdts as x, Cell, Error, Field, Format, LossKind, Process, Sheet, TimeTable, Track,
+    ValueTrack, Work, WorkSlip, WorkTrack, WriteOptions, FIELD_CELL_ALT, OPTION_KEYFRAME,
+    OPTION_REFERENCEFRAME,
 };
 
 fn sample() -> Sheet {
@@ -571,33 +572,40 @@ fn tdts_does_not_carry_the_marks() {
     assert!(!back.tables[0].tracks[0].has_options());
 }
 
-/// A sheet of two time tables is two `timeSheets`, not one `timeSheet` with
-/// two revisions in it. An application that shows the latest revision of each
-/// sheet would otherwise show one table and hide the other.
+/// The `timeSheets` and `timeTables` of `body`, as the number of tables in
+/// each sheet.
+fn shape_of(text: &str) -> Vec<usize> {
+    let body = text.split_once('\n').unwrap().1;
+    json::parse(body)
+        .unwrap()
+        .get("timeSheets")
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|ts| ts.get("timeTables").unwrap().as_array().unwrap().len())
+        .collect()
+}
+
+/// A sheet of two time tables in one cut is one `timeSheet` with two
+/// `timeTables`: two tabs of one cut, which is how the application saves a
+/// cut with a second sheet added, and what an XDTS file with two time tables
+/// under one header is.
 #[test]
-fn several_tables_are_several_time_sheets() {
+fn the_tables_of_one_cut_are_its_tabs() {
     let mut s = sample();
     let mut second = s.tables[0].clone();
     second.name = "cut013".into();
     s.tables.push(second);
 
     let text = tdts::to_string(&s, &WriteOptions::default());
-    let body = text.split_once('\n').unwrap().1.to_string();
-    let v = json::parse(&body).unwrap();
-    let sheets = v.get("timeSheets").unwrap().as_array().unwrap();
-    assert_eq!(sheets.len(), 2, "the tables did not get a sheet each");
-    for ts in sheets {
-        assert_eq!(
-            ts.get("timeTables").unwrap().as_array().unwrap().len(),
-            1,
-            "a sheet was written with a history it does not have"
-        );
-    }
+    assert_eq!(shape_of(&text), [2], "the tables are not tabs of one cut");
 
     let back = tdts::from_str(&text).unwrap();
     assert_eq!(back.tables.len(), 2);
     assert_eq!(back.tables[0].name, "cut012");
     assert_eq!(back.tables[1].name, "cut013");
+    assert_eq!(back.operator, "nobody");
     for (mine, theirs) in back.tables.iter().zip(&s.tables) {
         assert_eq!(mine.tracks, theirs.tracks);
         assert_eq!(mine.columns, theirs.columns);
@@ -610,48 +618,144 @@ fn several_tables_are_several_time_sheets() {
     }
 }
 
-/// The `timeTables` of one `timeSheet` are revisions of that sheet. The last
-/// is the current one, and reading them as separate sheets would turn a
-/// sheet's history into extra columns of work that is not there any more.
+/// Every tab of a cut is a sheet, the first as much as the last: none of them
+/// is history. Reading the ones before the last as earlier revisions of it,
+/// as this crate once did, hid every tab but one and dropped them on the way
+/// to XDTS.
 #[test]
-fn the_revisions_of_a_sheet_are_not_sheets() {
-    // A file with one sheet saved twice: an older revision, then the current
-    // one.
-    let old = r#"{"color":0,"direction":"","duration":12,"fields":[{"fieldId":0,
-        "tracks":[{"frames":[{"data":[{"fontColorId":0,"id":0,"values":["9"]}],
-        "frame":0}],"trackNo":0}]}],"name":"older","timeTableHeaders":[{"fieldId":0,
-        "names":["A"]}]}"#;
-    let new = old.replace("\"9\"", "\"1\"").replace("older", "current");
+fn every_tab_is_a_sheet() {
+    let tab = |name: &str, cell: &str| {
+        format!(
+            r#"{{"color":0,"direction":"","duration":12,"fields":[{{"fieldId":0,
+            "tracks":[{{"frames":[{{"data":[{{"fontColorId":0,"id":0,"values":["{cell}"]}}],
+            "frame":0}}],"trackNo":0}}]}}],"name":"{name}","timeTableHeaders":[{{"fieldId":0,
+            "names":["A"]}}]}}"#
+        )
+    };
     let header = r#"{"cut":"7","episode":"3","scene":""}"#;
     let text = format!(
-        "{}\r\n{{\"timeSheets\":[{{\"header\":{header},\"timeTables\":[{old},{new}]}}],\"version\":7}}\r\n",
-        tdts::HEADER
+        "{}\r\n{{\"timeSheets\":[{{\"header\":{header},\"timeTables\":[{},{}]}}],\"version\":7}}\r\n",
+        tdts::HEADER,
+        tab("sheet1", "9"),
+        tab("sheet2", "1"),
     );
 
     let s = tdts::from_str(&text).unwrap();
     assert_eq!(s.cut, "7");
     assert_eq!(s.episode, "3");
-    assert_eq!(s.tables.len(), 1, "a revision was read as a sheet");
-    assert_eq!(s.tables[0].name, "current");
-    assert_eq!(s.tables[0].tracks[0].value_at(0), Some("1"));
+    assert_eq!(s.tables.len(), 2, "a tab was not read as a sheet");
+    assert_eq!(s.tables[0].name, "sheet1");
+    assert_eq!(s.tables[0].tracks[0].value_at(0), Some("9"));
+    assert_eq!(s.tables[1].name, "sheet2");
+    assert_eq!(s.tables[1].tracks[0].value_at(0), Some("1"));
+    // Both tabs go to XDTS, and nothing about them is lost on the way: the
+    // episode is, as it always is.
+    assert_eq!(
+        s.losses(Format::Xdts)
+            .into_iter()
+            .map(|l| l.kind)
+            .collect::<Vec<_>>(),
+        [LossKind::Episode]
+    );
+    let xdts = x::from_str(&x::to_string(&s, &WriteOptions::default())).unwrap();
+    assert_eq!(xdts.tables.len(), 2, "a tab was not written to XDTS");
 }
 
-/// Several `timeSheets` are several sheets, and all of them are read.
+/// The cuts of a file — the cut and its 兼用カット — are its `timeSheets`, and
+/// each is a sheet with its own tabs: a file saved by the application with
+/// three cuts, the last of them with three tabs, is read as three sheets and
+/// written back as the same file.
 #[test]
-fn every_time_sheet_in_a_file_is_read() {
-    let two = tdts::to_string(
-        &{
-            let mut s = sample();
-            let mut second = s.tables[0].clone();
-            second.name = "cut013".into();
-            s.tables.push(second);
-            s
-        },
-        &WriteOptions::default(),
+fn cuts_and_tabs_saved_by_the_application() {
+    let text = fixture("tabs_v10.tdts");
+    let cuts = tdts::cuts_from_str(&text).unwrap();
+    let read: Vec<Vec<(&str, Option<&str>)>> = cuts
+        .iter()
+        .map(|c| {
+            c.tables
+                .iter()
+                .map(|t| (t.name.as_str(), t.tracks[0].value_at(0)))
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            vec![("sheet1", Some("1"))],
+            vec![("sheet1", Some("5"))],
+            vec![
+                ("sheet1", Some("7")),
+                ("sheet2", Some("9")),
+                ("sheet3", Some("9")),
+            ],
+        ]
     );
-    let back = tdts::from_str(&two).unwrap();
-    assert_eq!(back.tables.len(), 2, "a sheet in the file was skipped");
-    assert_eq!(back.operator, "nobody");
+    // The third tab was started from the second and then given a 10 at frame
+    // 7; the second has no such thing.
+    assert_eq!(cuts[2].tables[2].tracks[0].value_at(6), Some("10"));
+    assert_eq!(cuts[2].tables[1].tracks[0].value_at(6), Some("9"));
+
+    let again = tdts::cuts_to_string(&cuts, &WriteOptions::default());
+    assert_eq!(shape_of(&again), [1, 1, 3]);
+    assert_eq!(again, text, "the cuts and tabs did not survive this crate");
+
+    // A cut is a sheet like any other: the third goes to XDTS with all three
+    // of its tabs.
+    let xdts = x::from_str(&x::to_string(&cuts[2], &WriteOptions::default())).unwrap();
+    assert_eq!(xdts.tables.len(), 3);
+}
+
+/// Each cut has its own header. A file saved by the application with cut 12
+/// and a 兼用カット numbered 13, episode 7, comes back with both, and the first
+/// cut — saved with no cells — comes back with no `fields`, as it was.
+#[test]
+fn each_cut_keeps_its_own_cut_number() {
+    let text = fixture("cuts_v10.tdts");
+    let cuts = tdts::cuts_from_str(&text).unwrap();
+    let headers: Vec<(&str, &str, &str)> = cuts
+        .iter()
+        .map(|c| (c.scene.as_str(), c.cut.as_str(), c.episode.as_str()))
+        .collect();
+    assert_eq!(headers, [("1", "12", ""), ("1", "13", "7")]);
+    assert!(cuts[0].tables[0].tracks.is_empty());
+    assert_eq!(cuts[1].tables[0].tracks[0].value_at(0), Some("5"));
+    assert_eq!(
+        tdts::cuts_to_string(&cuts, &WriteOptions::default()),
+        text,
+        "a cut's header or an empty sheet did not survive this crate"
+    );
+}
+
+/// A file of several cuts is not one sheet. Asked for one, the reader says
+/// how many there are rather than return the first and drop the rest; this
+/// is what reading a file without knowing its format does with it too.
+#[test]
+fn several_cuts_are_not_read_as_one_sheet() {
+    let text = fixture("cuts_v10.tdts");
+    assert!(matches!(tdts::from_str(&text), Err(Error::Cuts(2))));
+    assert!(matches!(xdts::from_str(&text), Err(Error::Cuts(2))));
+    assert!(matches!(
+        xdts::from_bytes(text.as_bytes()),
+        Err(Error::Cuts(2))
+    ));
+    // A file of one cut reads as it always has.
+    assert!(tdts::from_str(&fixture("saved_v10.tdts")).is_ok());
+}
+
+/// Cuts written together are one file, a `timeSheet` each, in order.
+#[test]
+fn cuts_are_written_as_one_file() {
+    let first = sample();
+    let mut second = sample();
+    second.cut = "13".into();
+    second.tables[0].name = String::new();
+    let text = tdts::cuts_to_string(&[first, second], &WriteOptions::default());
+    assert_eq!(shape_of(&text), [1, 1]);
+    let back = tdts::cuts_from_str(&text).unwrap();
+    assert_eq!(back[0].cut, "12");
+    assert_eq!(back[1].cut, "13");
+    // A sheet with no name of its own is named for its place in its cut.
+    assert_eq!(back[1].tables[0].name, "sheet1");
 }
 
 /// A cut number that is not four digits is still that cut number. Writing
@@ -679,47 +783,6 @@ fn a_cut_number_is_not_rewritten() {
     }
     // And the reduction is still available to whoever wants it.
     assert_eq!(x::header_number("C-112"), "112");
-}
-
-/// A sheet's history is kept beside it and written back. The application
-/// saves the earlier revisions when it saves the file, and a converter that
-/// reads only the current one quietly deletes the rest.
-#[test]
-fn the_history_of_a_sheet_is_written_back() {
-    let mut s = sample();
-    let mut older = s.tables[0].clone();
-    older.name = "older".into();
-    older.tracks[0].frames[0].1 = "9".into();
-    s.tables[0].revisions = vec![older.clone()];
-
-    let text = tdts::to_string(&s, &WriteOptions::default());
-    let body = text
-        .split_once(
-            "
-",
-        )
-        .unwrap()
-        .1
-        .to_string();
-    let v = json::parse(&body).unwrap();
-    let tables = v.get("timeSheets").unwrap().as_array().unwrap()[0]
-        .get("timeTables")
-        .unwrap()
-        .as_array()
-        .unwrap();
-    assert_eq!(tables.len(), 2, "the history was not written");
-    // Oldest first, current last.
-    assert_eq!(tables[0].get("name").unwrap().to_text(), "older");
-    assert_eq!(tables[1].get("name").unwrap().to_text(), "cut012");
-
-    let back = tdts::from_str(&text).unwrap();
-    assert_eq!(back.tables.len(), 1, "a revision became a sheet");
-    assert_eq!(back.tables[0].name, "cut012");
-    assert_eq!(back.tables[0].revisions.len(), 1);
-    assert_eq!(back.tables[0].revisions[0].name, "older");
-    assert_eq!(back.tables[0].revisions[0].tracks[0].value_at(0), Some("9"));
-    // A revision has no history of its own.
-    assert!(back.tables[0].revisions[0].revisions.is_empty());
 }
 
 /// TDTS has two cell columns. Where the other one has the cells, that is
@@ -904,8 +967,8 @@ fn the_colours_survive() {
 /// cells — the same bytes, keys and layout and line endings and all.
 ///
 /// Anything this crate cannot hold fails this, which is how the written
-/// direction, the sheet name, the colours, the dummy frame counts and the
-/// revision history came to be in the model at all.
+/// direction, the sheet name, the colours and the dummy frame counts came to
+/// be in the model at all.
 #[test]
 fn a_saved_sheet_is_written_back_byte_for_byte() {
     let text = fixture("saved_v10.tdts");
