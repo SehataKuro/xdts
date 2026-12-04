@@ -443,6 +443,13 @@ pub struct TimeTable {
     /// Like [`Sheet::episode`], this has a place in TDTS and none in XDTS, so
     /// it survives one format and not the other.
     pub direction: String,
+    /// Frames a second, where the file says. `None` where it does not, which
+    /// is every XDTS, TDTS and STS file: none of them has the number, and
+    /// they are read as 24 (DiTiS refuses to save any other rate to XDTS or
+    /// TDTS, on the ground that Toei's sheets are 24). An OpenToonz scene has
+    /// it in its output settings, and a DiTiS file on each sheet; it may not
+    /// be a whole number (29.97).
+    pub fps: Option<f64>,
 }
 
 /// Keys this crate does not model, kept as they were read, in the order they
