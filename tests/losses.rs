@@ -75,7 +75,6 @@ fn everything() -> Sheet {
         direction: "◇PAN A→B".into(),
         color: 1,
         head_dummy: 24,
-        revisions: vec![TimeTable::default()],
         ..TimeTable::default()
     };
     Sheet {
@@ -104,7 +103,6 @@ fn each_format_loses_what_it_has_no_place_for() {
             Direction,
             SheetColor,
             DummyFrames,
-            Revisions(1),
             TextColors
         ]
     );
@@ -120,7 +118,6 @@ fn each_format_loses_what_it_has_no_place_for() {
             Direction,
             SheetColor,
             DummyFrames,
-            Revisions(1),
             Dialogue,
             Camera,
             TextColors,

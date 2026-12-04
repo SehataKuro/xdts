@@ -1,7 +1,7 @@
 //! What writing a sheet in another format would leave behind.
 //!
-//! Every format here holds things the others do not: TDTS a work slip and a
-//! sheet's history, XDTS the dialogue and the camera, DiTiS a frame rate,
+//! Every format here holds things the others do not: TDTS a work slip and
+//! dummy frames, XDTS the dialogue and the camera, DiTiS a frame rate,
 //! none of them all of each other's. A writer leaves out what its format has
 //! no place for — that is the format, not a fault — and refuses only what it
 //! could not write without writing something else in its place (see
@@ -75,8 +75,6 @@ pub enum LossKind {
     TextColors,
     /// [`Sheet::work_slip`], the work slip.
     WorkSlip,
-    /// [`TimeTable::revisions`]: this many earlier revisions of the sheet.
-    Revisions(usize),
     /// The dialogue field.
     Dialogue,
     /// The camerawork field.
@@ -190,7 +188,6 @@ impl fmt::Display for Loss {
             LossKind::DummyFrames => "the dummy frames".to_string(),
             LossKind::TextColors => "the text colours".to_string(),
             LossKind::WorkSlip => "the work slip".to_string(),
-            LossKind::Revisions(n) => format!("{n} earlier revision(s)"),
             LossKind::Dialogue => "the dialogue".to_string(),
             LossKind::Camera => "the camerawork".to_string(),
             LossKind::Marks => "the key and reference marks (p1)".to_string(),
@@ -387,9 +384,6 @@ fn table_losses(r: &mut Report, i: usize, t: &TimeTable, foreign: Option<Format>
         }
         if t.head_dummy != 0 || t.foot_dummy != 0 {
             r.lose(LossKind::DummyFrames, here);
-        }
-        if !t.revisions.is_empty() {
-            r.lose(LossKind::Revisions(t.revisions.len()), here);
         }
     }
     let fields_kept = matches!(to, Format::Xdts | Format::Tdts);
