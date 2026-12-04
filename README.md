@@ -1,14 +1,14 @@
 # xdts
 
-アニメのタイムシートを **XDTS / TDTS / STS** として読み書きし、**OpenToonz のシーン（TNZ）** からタイムシートを読み出す Rust クレートです。**依存クレートはゼロ**で、JSON の読み書きも同梱しています。
+アニメのタイムシートを **XDTS / TDTS / STS / DiTiS** として読み書きし、**OpenToonz のシーン（TNZ）** からタイムシートを読み出す Rust クレートです。**依存クレートはゼロ**で、JSON の読み書きも同梱しています。
 
-- **XDTS**（eXchange Digital Time Sheet、セルシス＋東映アニメーション、2018）— CLIP STUDIO PAINT や OpenToonz が読み書きする交換用形式。version 5（2018-11-29）と version 10（2022-12-06）の両方に対応
+- **XDTS**（eXchange Digital Time Sheet、セルシス＋東映アニメーション、2018）— CLIP STUDIO PAINT や OpenToonz が読み書きする交換用形式。version 5（2018-11-29）と version 10（2022-12-06）の両方を読み、書き出しは CLIP STUDIO PAINT と同じ version 5（[XDTS の2つの version](#xdts-の2つの-version)）
 - **TDTS** — 東映アニメーション デジタルタイムシートのネイティブ形式。XDTS に似ていますが**同じではありません**
 - **STS** — シラヘイタイムシートのバイナリ形式。今は DiTiS が読み書きしています（[STS](#sts)）
-- **DiTiS** — DiTiS の独自形式（`.ditis` / `.json`）。セル欄を読み書きし、FPS を読み書きし、このクレートがモデルに持たないもの（挿入・無効行、取り込み元の XDTS / TDTS など）も**そのまま保って書き戻します**（[DiTiS](#ditis)）
+- **DiTiS** — DiTiS の独自形式（`.ditis` / `.json`）。セル欄と FPS を読み書きし、このクレートがモデルに持たないもの（挿入・無効行、取り込み元の XDTS / TDTS など）も**そのまま保って書き戻します**（[DiTiS](#ditis)）
 - **TNZ** — OpenToonz / Tahoma2D のシーンファイル。**読み込みのみ**で、OpenToonz 自身の XDTS 書き出しと同じ解釈でセル欄を取り出します（[OpenToonz のシーン](#opentoonz-のシーンtnz)）
 
-形式が分からないファイルは `xdts::from_bytes` に渡せば、中身の先頭で判別して読みます（拡張子は見ません）。
+形式が分からないファイルは `xdts::from_bytes` に渡せば、中身の先頭で判別して読みます（拡張子は見ません）。兼用カットのある TDTS も来るかもしれないときは、すべてのカットを返す `xdts::cuts_from_bytes` を使います（[カットとシート](#カットとシート)）。
 
 ```toml
 [dependencies]
@@ -165,14 +165,14 @@ XDTS を組み立てるツールは、別の順と形で書くことがありま
 
 | | XDTS | TDTS |
 |---|---|---|
-| `version` | 5 または 10 | **10** |
-| シートの入れ物 | 直下の `timeTables` | **`timeSheets` で包む** |
-| 書き出し | LF・インデント2 | LF・**インデント4** |
+| `version` | 書き出しは 5（読むのは 5・10） | **10** |
+| シートの入れ物 | 直下の `timeTables` | **`timeSheets` で包む**（1つが1カット） |
+| 書き出し | LF・字下げなし・末尾に改行なし（CSP 5.1.5 と同じ） | LF・**インデント4**・末尾に改行 |
 | `data[]` | `id`, `values` | **`fontColorId`** が付く |
 | 包み | — | `timeSheets` の中に **`free`** が並ぶ |
 | `timeTableHeaders` | 書いた欄だけ | **0〜5 の全欄** |
 | シートヘッダ | `cut`, `scene` | `episode`, `showHeadDummy`, `timeTableFontColors`, `workSlip` が付く |
-| タイムテーブル | `name`, `duration`, `timeTableHeaders`, `fields` | `color`, `direction`, `headDummykomas`, `footDummykomas` が付く |
+| タイムテーブル | `duration`, `fields`, `name`, `timeTableHeaders` | `color`, `direction`, `headDummykomas`, `footDummykomas` が付く |
 
 改行は **LF、BOM なし、インデントは4スペース**です。これはアプリケーションが実際に保存したシートを確認した結果で、以前このクレートが CRLF で書いていたのは誤りでした。読み込みは CRLF も BOM も受け付けます。
 
@@ -211,7 +211,7 @@ version 5 は形が違い（包みが無く `timeTables` が直下）、この�
 
 公開仕様に FPS の属性はありません。XDTS・TDTS のシートの `TimeTable::fps` は `None` で、24fps として読まれます。
 
-`cut` と `scene` は公開スキーマでは `\d{1,4}` ですが、**書かれた値をそのまま出力します**。JSON Schema の `pattern` はアンカーなしの検索なので `C-112` も `12345` もこのパターンを満たしますし、数字を1つも含まない値の場合は空文字列にしても（`""` も `\d{1,4}` にマッチしないので）適合にはならず、番号だけが失われます。実際 `tests/data/synthetic_v5.xdts` は `"scene": ""` を持っています——アプリケーション自身が、自分のパターンが拒否する値を書いているわけです。仕様より厳しいリーダーに拒否されるのは目に見えて直せますが、カット番号が黙って書き換わるのは直せません。数字だけに落としたい場合は `xdts::header_number()` を呼んでください。
+`cut` と `scene` は公開スキーマでは `\d{1,4}` ですが、**書かれた値をそのまま出力します**。JSON Schema の `pattern` はアンカーなしの検索なので `C-112` も `12345` もこのパターンを満たしますし、数字を1つも含まない値の場合は空文字列にしても（`""` も `\d{1,4}` にマッチしないので）適合にはならず、番号だけが失われます。実際、東映デジタルタイムシートは空の `cut` と `scene` を保存します（アプリケーションが保存した `tests/data/tabs_v10.tdts`）——アプリケーション自身が、このパターンが拒否する値を書いているわけです。仕様より厳しいリーダーに拒否されるのは目に見えて直せますが、カット番号が黙って書き換わるのは直せません。数字だけに落としたい場合は `xdts::header_number()` を呼んでください。
 
 ## 知らないキー
 
@@ -295,7 +295,7 @@ DiTiS の独自形式は、ヘッダ行のない JSON です（DiTiS の `buildD
 
 - **読み込み**は DiTiS 自身の XDTS 書き出し（`buildTimesheetTable`）と同じく変化点に直します。`×` と `""` はどちらも `SYMBOL_NULL_CELL`、`○` `●` は `SYMBOL_TICK_1` / `SYMBOL_TICK_2`、`-` は `SYMBOL_HYPHEN` です
 - **書き出し**は DiTiS の取り込み（`importExchangeTimesheet`）と同じく、各値を次の変化まで埋めます（空は `×`、`SYMBOL_HYPHEN` は続けている番号）。ただし列の**末尾の空は書きません**（DiTiS 自身がそう保存します）
-- **バイト単位の往復**：DiTiS から読んだシートは、モデルが持つキー（`name`・`frames`・`layers`・`data`）も含めた**全キーをファイルの順で** `TimeTable::extra` に保ち、その順で書きます（モデルが持つキーの値はモデルから書きます）。`data` はセルが変わっていない間は**読んだまま**書き戻すので、空のコマが `×` だったか `""` だったか、`-` だったかも残ります。セルを変えると `data` はモデルから書き直します
+- **バイト単位の往復**：DiTiS から読んだシートは、モデルが持つキー（`name`・`fps`・`frames`・`layers`・`data`）も含めた**全キーをファイルの順で** `TimeTable::extra` に保ち、その順で書きます（モデルが持つキーの値はモデルから書きます）。`data` はセルが変わっていない間は**読んだまま**書き戻すので、空のコマが `×` だったか `""` だったか、`-` だったかも残ります。セルを変えると `data` はモデルから書き直します
 - **FPS** は `TimeTable::fps` に読み、書き出すときはモデルの値を書きます。FPS を持たない形式から来たシートは 24 を書きます
 - **モデルに無いもの**——ページの長さ、挿入・無効行、メモ、そして `timesheetSource`（取り込み元の XDTS / TDTS 文書。DiTiS が編集できない台詞・カメラ・色はここに残っています）——は `TimeTable::extra` と `Sheet::extra` に読んだまま保ち、**DiTiS の形式にだけ**書き戻します。DiTiS 以外から来たシートは、新規の DiTiS シートと同じもの（1ページ、挿入・無効行なし）を付けて書きます
 - DiTiS が持つのはセル欄だけなので、シートの台詞欄・カメラ欄と p1 の印は書きません
@@ -334,13 +334,13 @@ FPS は出力設定（`<output name="main"><fps>`）から `TimeTable::fps` に�
 
 形式ごとに何を根拠にし、何を確かめ、何を確かめていないかは [FORMATS.md](FORMATS.md) にまとめています。DiTiS との突き合わせは `node tools/check-ditis.mjs /path/to/ditis` で再現できます。
 
-TDTS 側の基準は `tests/data/saved_v10.tdts` です。これはこのクレートが書き出したファイルですが、**キー構成・キー順・インデント・改行を、アプリケーションが実際に保存したシートとバイト単位で突き合わせて確認**しています（そのシート自体と中身は入っていません。NOTICE を参照）。合成データの `synthetic_v7.tdts` は読み込みのテストにのみ使います——これを書き出しの基準にしていたために、このクレートは存在しないキー `showHeaderDummy` を書き続けていました。
+TDTS 側の基準は、東映デジタルタイムシートが保存したシートです。`tests/data/tabs_v10.tdts`（兼用カットとタブ）と `cuts_v10.tdts`（カットごとのカット番号）はアプリケーションが保存したファイルそのもので、`saved_v10.tdts` はこのクレートが書き出したファイルを**キー構成・キー順・インデント・改行まで、アプリケーションが保存した別のシートとバイト単位で突き合わせて確認**したものです（そのシート自体は入っていません）。どれも読んで書き戻すとバイト単位で一致します。出どころは NOTICE にあります。合成データの `synthetic_v7.tdts` は読み込みのテストにのみ使います——これを書き出しの基準にしていたために、このクレートは存在しないキー `showHeaderDummy` を書き続けていました。
 
 XDTS には[公開スキーマ](https://github.com/shun-iwasawa/XDTS-uext)（[version 10 の原文 PDF](https://vd.clipstudio.net/clipcontent/paint/app/ToeiAnimation/XDTSFileFormat_ver10_en.pdf)）がありますが、**TDTS には仕様書がありません**。そこで `tests/data/` に**実際のアプリケーションが保存したシート**を置き、書き出した JSON の**キー構成が完全に一致する**ことを両方向で検証しています。
 
 これが無かったために、別のプロジェクトでは `timeSheets` に `version: 5` を書いたファイルを数ヶ月にわたって出し続けていました。
 
-変化点というモデル自体も実物で確かめています。ある制作シートの XDTS と、同じシートを1コマ1行で書き出した CSV を突き合わせ、XDTS の0始まりのコマ番号が CSV の `N+1` 行に対応し、値が全コマ一致することを確認しました。
+変化点というモデル自体も実物で確かめています。CLIP STUDIO PAINT EX 5.1.5 で架空のキャンバスを作って書き出した XDTS（`tests/data/csp_5_1_5_*.xdts`）で、XDTS のコマ番号が0始まり（CSP の画面は1始まり）であること、セルを置いたコマ・空セル・中割ラベル・同じセルの指定し直しがそれぞれ変化点になることを確かめています（`tests/csp_5_1_5.rs`、手順と画面上の内容は `incoming/csp/README.md`）。
 
 ## 外から来たファイル
 
@@ -377,4 +377,4 @@ push のたびに GitHub Actions で次を確かめます（`.github/workflows/c
 
 ## ライセンス
 
-Apache-2.0。`tests/data/` のファイルの出どころ（[vdts-editor](https://github.com/lunafuse/vdts-editor) の合成データ、DiTiS のコードが書いたファイル、手で書いたシーンなど）とそれぞれのライセンスは NOTICE にあります。
+Apache-2.0。`tests/data/` のファイルの出どころ（CLIP STUDIO PAINT と東映デジタルタイムシートが架空の内容で書き出し・保存したファイル、DiTiS のコードが書いたファイル、[vdts-editor](https://github.com/lunafuse/vdts-editor) の合成データ、AE_RemapTria の STS、手で書いたシーンなど）とそれぞれのライセンスは NOTICE にあります。

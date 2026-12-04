@@ -33,9 +33,9 @@
 //! `header` optional. Inside, `duration` has a minimum of 1, `fieldId` must
 //! be 0, 3 or 5, `data[].id` must be 0, and `values` needs at least one
 //! element. This crate writes all of that. `header.cut` and `header.scene`
-//! are `\d{1,4}`, which files in the wild do not keep to — the sheet in
-//! `tests/data/` has `"scene": ""` — and those two go out as the caller has
-//! them: see [`header`].
+//! are `\d{1,4}`, which files in the wild do not keep to — the Toei digital
+//! timesheet saves an empty `cut` and `scene` (`tests/data/tabs_v10.tdts`) —
+//! and those two go out as the caller has them: see [`header`].
 //!
 //! # Versions
 //!
@@ -417,9 +417,10 @@ fn time_table(t: &TimeTable, sheet: &Sheet) -> Value {
 /// away values that were already valid. And for the one kind of value that
 /// genuinely cannot conform, a number with no digits in it at all, the empty
 /// string does not conform either — `""` does not match `\d{1,4}` — so the
-/// reduction bought nothing there and lost the number as well. The sheet this
-/// crate is checked against has `"scene": ""`, which is to say the
-/// application writes a value its own pattern refuses.
+/// reduction bought nothing there and lost the number as well. The Toei
+/// digital timesheet saves an empty `cut` and `scene`
+/// (`tests/data/tabs_v10.tdts`), which is to say an application of the
+/// format writes a value the pattern refuses.
 ///
 /// What is left is a choice between handing a stricter-than-specified reader
 /// something it may refuse, and silently changing a cut number. A refusal is
