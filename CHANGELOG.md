@@ -28,7 +28,8 @@
 ### 互換性のない変更
 
 - `TimeTable::revisions` と `LossKind::Revisions` をやめました。1つの `timeSheet` の `timeTables` は、すべて `Sheet::tables` に入ります
-- **`Sheet` は1つのカット**です。兼用カットのある TDTS は `tdts::cuts_from_str`（`Vec<Sheet>`）で読み、`tdts::cuts_to_string` / `cuts_to_value` で書きます。`tdts::from_str` と、形式を問わない `from_str` / `from_bytes` は、兼用カットのあるファイルを新しい `Error::Cuts(n)` で断ります
+- **`Sheet` は1つのカット**です。兼用カットのある TDTS は `tdts::cuts_from_str`（`Vec<Sheet>`）で読み、`tdts::cuts_to_string` / `cuts_to_value` で書きます。`tdts::from_str` と、形式を問わない `from_str` / `from_bytes` は、兼用カットのあるファイルを新しい `Error::Cuts(n)` で断ります。形式を問わずすべてのカットを読むには、新しい `xdts::cuts_from_bytes` / `cuts_from_str` を使います
+- `timeSheets[]` が持つ知らないキー（`free` など）は、`TimeTable::sheet_extra` をやめて、カットの `Sheet::cut_extra` に保ちます
 - TDTS の書き出しは、`Sheet` のタイムテーブルをすべて1つの `timeSheet` のタブとして書きます。以前はタイムテーブル1つにつき `timeSheet` を1つ書いていたので、XDTS など1カットの形式から来た複数のタイムテーブルは、今は1つのカットのタブになります
 - `examples/convert` は、兼用カットのある TDTS を TDTS 以外に書くとき、カットごとに番号付きのファイル（`out_1.xdts` など）を書きます
 - `TimeTable` に `extra_fields` と `extra_headers` が増えました。構造体リテラルには `..Default::default()` を付けてください

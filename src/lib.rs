@@ -165,8 +165,8 @@ pub enum Error {
     Unsupported(String),
     /// A TDTS file holds this many cuts — a cut and its 兼用カット — and was
     /// asked for as one [`Sheet`]. Each cut is a sheet of its own, with its
-    /// own cut number; read them all with [`tdts::cuts_from_str`] rather than
-    /// have all but one of them dropped.
+    /// own cut number; read them all with [`cuts_from_bytes`] (or
+    /// [`tdts::cuts_from_str`]) rather than have all but one of them dropped.
     Cuts(usize),
 }
 
@@ -178,7 +178,7 @@ impl fmt::Display for Error {
             Error::Cuts(n) => write!(
                 f,
                 "this TDTS file holds {n} cuts, each a sheet of its own; \
-                 read them with tdts::cuts_from_str"
+                 read them with cuts_from_bytes"
             ),
         }
     }
@@ -414,9 +414,6 @@ pub struct TimeTable {
     /// order, so that it is written back as it was: see
     /// [`ditis`](crate::ditis#byte-for-byte).
     pub extra: Extra,
-    /// Keys in the TDTS `timeSheets[]` entry this sheet was read from, beside
-    /// its header and its time tables: `free` is one.
-    pub sheet_extra: Extra,
     /// The `fields[]` entries this crate does not read, whole, as the file
     /// had them: a `fieldId` it has no model for (TDTS's 1 and 2, say), and
     /// in TDTS the cell column it did not read the cells from.
@@ -589,6 +586,9 @@ pub struct Sheet {
     pub extra: Extra,
     /// Keys in the sheet header this crate does not model.
     pub header_extra: Extra,
+    /// Keys in the TDTS `timeSheets[]` entry this cut was read from, beside
+    /// its header and its sheets: `free` is one.
+    pub cut_extra: Extra,
 }
 
 /// How to write a sheet out.
@@ -617,6 +617,30 @@ pub fn from_str(text: &str) -> Result<Sheet, Error> {
         other => Err(Error::Parse(format!(
             "not a time sheet: first line is {other:?}"
         ))),
+    }
+}
+
+/// Every cut in a text file of any format, one [`Sheet`] each: a TDTS file
+/// with 兼用カット holds several, every other file one.
+///
+/// [`from_str`] refuses a file of several cuts ([`Error::Cuts`]) rather than
+/// return one of them; this is what to call when such a file may come.
+pub fn cuts_from_str(text: &str) -> Result<Vec<Sheet>, Error> {
+    let trimmed = text.trim_start_matches('\u{feff}');
+    let first = trimmed.split_once('\n').map(|(a, _)| a).unwrap_or(trimmed);
+    if first.trim() == tdts::HEADER {
+        tdts::cuts_from_str(text)
+    } else {
+        from_str(text).map(|s| vec![s])
+    }
+}
+
+/// Every cut in a file of any format, one [`Sheet`] each, as
+/// [`cuts_from_str`] reads text and [`from_bytes`] reads bytes.
+pub fn cuts_from_bytes(bytes: &[u8]) -> Result<Vec<Sheet>, Error> {
+    match std::str::from_utf8(bytes) {
+        Ok(text) if !sts::is_sts(bytes) => cuts_from_str(text),
+        _ => from_bytes(bytes).map(|s| vec![s]),
     }
 }
 
