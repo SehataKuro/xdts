@@ -50,15 +50,15 @@
 //!
 //! # Everything else
 //!
-//! A DiTiS sheet carries a good deal this crate does not model — the frame
-//! rate, the page size, inserted and disabled rows, notes, and
+//! A DiTiS sheet's frame rate is [`TimeTable::fps`]. It carries a good deal
+//! else this crate does not model — the page size, inserted and disabled rows, notes, and
 //! `timesheetSource`, the XDTS or TDTS document a sheet was imported from,
 //! which is how DiTiS keeps dialogue, camerawork and colours it has no editor
 //! for. All of it is kept as it was read, in [`TimeTable::extra`] and
 //! [`Sheet::extra`], and written back into a DiTiS file, and only into one:
 //! see [`Sheet::read_from`]. A sheet that did not come from DiTiS is written
-//! with what a new DiTiS sheet has (24 fps, one page, no inserted or
-//! disabled rows). DiTiS has only cell columns, so a sheet's dialogue and
+//! with its own frame rate where it has one, 24 where it does not, and what
+//! a new DiTiS sheet has otherwise (one page, no inserted or disabled rows). DiTiS has only cell columns, so a sheet's dialogue and
 //! camerawork fields, and a cell's p1 marks, are not written.
 //!
 //! # Byte for byte
@@ -195,6 +195,10 @@ fn table_from_value(v: &Value) -> Result<TimeTable, Error> {
         duration,
         columns,
         tracks,
+        fps: v
+            .get("fps")
+            .and_then(Value::as_f64)
+            .filter(|f| f.is_finite() && *f > 0.0),
         // Every key, the modelled ones too: see "Byte for byte".
         extra: m.clone(),
         ..TimeTable::default()
@@ -414,6 +418,7 @@ fn sheet_value(t: &TimeTable, index: usize, own: bool, budget: &mut usize) -> Re
             "frames" => Some(t.duration.into()),
             "layers" => Some(layers.clone()),
             "data" => Some(data.clone()),
+            "fps" => t.fps.map(Value::from),
             _ => None,
         }
     };
@@ -426,7 +431,7 @@ fn sheet_value(t: &TimeTable, index: usize, own: bool, budget: &mut usize) -> Re
             .iter()
             .map(|(k, v)| (k.clone(), modelled(k).unwrap_or_else(|| v.clone())))
             .collect();
-        for key in SHEET_KEYS {
+        for key in SHEET_KEYS.iter().chain(&["fps"]) {
             if !m.iter().any(|(k, _)| k == key) {
                 m.extend(modelled(key).map(|v| (key.to_string(), v)));
             }
@@ -436,7 +441,8 @@ fn sheet_value(t: &TimeTable, index: usize, own: bool, budget: &mut usize) -> Re
 
     // Any other sheet: the keys a new DiTiS sheet has, in its order.
     let mut m = vec![("name".to_string(), Value::from(name.clone()))];
-    m.push(("fps".into(), 24usize.into()));
+    // DiTiS's own default, where the sheet does not say.
+    m.push(("fps".into(), t.fps.map_or(24usize.into(), Value::from)));
     m.push(("layers".into(), layers.clone()));
     m.push(("frames".into(), t.duration.into()));
     m.push(("framePageSize".into(), t.duration.into()));

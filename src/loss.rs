@@ -89,9 +89,12 @@ pub enum LossKind {
     /// specified anew, not held — which a format that stores the value on
     /// every frame (DiTiS, STS) cannot tell from the drawing held.
     Repeated,
+    /// [`TimeTable::fps`], a rate other than 24, as written: XDTS, TDTS and
+    /// STS have no frame rate and are read as 24.
+    Fps(String),
     /// Keys the format the sheet was read from had, that this crate keeps
     /// only for that format ([`Sheet::extra`], [`TimeTable::extra`] and the
-    /// like), by name. DiTiS's `fps` is one.
+    /// like), by name. DiTiS's `timesheetSource` is one.
     Keys(Vec<String>),
     /// Fields the file had that this crate keeps only for the format it was
     /// read from ([`TimeTable::extra_fields`]), by `fieldId`.
@@ -188,6 +191,7 @@ impl fmt::Display for Loss {
             LossKind::DummyFrames => "the dummy frames".to_string(),
             LossKind::TextColors => "the text colours".to_string(),
             LossKind::WorkSlip => "the work slip".to_string(),
+            LossKind::Fps(f) => format!("the frame rate ({f} fps; read as 24)"),
             LossKind::Dialogue => "the dialogue".to_string(),
             LossKind::Camera => "the camerawork".to_string(),
             LossKind::Marks => "the key and reference marks (p1)".to_string(),
@@ -287,7 +291,7 @@ fn key_names(extra: &[(String, Value)], modelled: &[&str]) -> Vec<String> {
 
 /// The keys of a DiTiS sheet that are the model's, kept in `extra` only for
 /// their order.
-const DITIS_MODELLED: &[&str] = &["name", "frames", "layers", "data"];
+const DITIS_MODELLED: &[&str] = &["name", "frames", "layers", "data", "fps"];
 
 impl Sheet {
     /// What writing this sheet as `to` would leave out or refuse; empty if
@@ -375,6 +379,13 @@ fn table_losses(r: &mut Report, i: usize, t: &TimeTable, foreign: Option<Format>
 
     if to == Format::Sts && !t.name.is_empty() {
         r.lose(LossKind::Name, here);
+    }
+    // XDTS, TDTS and STS have no frame rate and are read as 24, so only
+    // another rate is lost in them.
+    if let Some(fps) = t.fps.filter(|&f| f != 24.0) {
+        if to != Format::Ditis {
+            r.lose(LossKind::Fps(crate::json::Value::from(fps).to_text()), here);
+        }
     }
     if to != Format::Tdts {
         if !t.direction.is_empty() {

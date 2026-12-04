@@ -152,3 +152,42 @@ fn what_is_not_a_ditis_file_is_an_error() {
     assert!(ditis::from_str(r#"{"sheets":[]}"#).is_err());
     assert!(ditis::from_str(r#"{"sheets":[{"name":"x"}]}"#).is_err());
 }
+
+/// A scene's frame rate reaches DiTiS. It used to be written as 24 whatever
+/// the scene said, because the rate was not read.
+#[test]
+fn a_scenes_frame_rate_reaches_ditis() {
+    let scene = include_str!("data/synthetic.tnz");
+    assert_eq!(
+        xdts::tnz::from_str(scene).unwrap().tables[0].fps,
+        Some(24.0)
+    );
+    let thirty = scene.replacen(
+        "<fps>\n          24 \n        </fps>",
+        "<fps>\n          30 \n        </fps>",
+        1,
+    );
+    assert_ne!(thirty, scene, "the fixture's <fps> moved");
+    let sheet = xdts::tnz::from_str(&thirty).unwrap();
+    assert_eq!(sheet.tables[0].fps, Some(30.0));
+    let out = ditis::to_string(&sheet, &WriteOptions::default()).unwrap();
+    assert!(out.contains("\"fps\": 30"), "{out}");
+    assert_eq!(ditis::from_str(&out).unwrap().tables[0].fps, Some(30.0));
+}
+
+/// A DiTiS sheet's rate is the model's: read, changed, and written back in
+/// its place, the rest of the file as it was. A sheet from a format with no
+/// rate gets DiTiS's own 24.
+#[test]
+fn a_ditis_frame_rate_is_read_and_written() {
+    let mut s = ditis::from_str(NEW).unwrap();
+    assert_eq!(s.tables[0].fps, Some(24.0));
+    s.tables[0].fps = Some(29.97);
+    let out = ditis::to_string(&s, &WriteOptions::default()).unwrap();
+    assert_eq!(out, NEW.replacen("\"fps\": 24", "\"fps\": 29.97", 1));
+
+    let csp = xdts::xdts::from_str(include_str!("data/csp_5_1_5_camera.xdts")).unwrap();
+    assert_eq!(csp.tables[0].fps, None);
+    let out = ditis::to_string(&csp, &WriteOptions::default()).unwrap();
+    assert!(out.contains("\"fps\": 24"), "{out}");
+}

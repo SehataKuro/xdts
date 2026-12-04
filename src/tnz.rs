@@ -211,6 +211,7 @@ pub fn from_str_with(text: &str, marks: &CellMarks) -> Result<Sheet, Error> {
             columns,
             tracks,
             dialogue,
+            fps: output_fps(&root),
             ..TimeTable::default()
         }],
         ..Sheet::default()
@@ -522,6 +523,17 @@ fn build_column(
         .map(|l| l.name.clone())
         .unwrap_or_default();
     (name, Track { frames })
+}
+
+/// The main output's frame rate (`sceneproperties.cpp`), if the scene says
+/// and it is a rate at all.
+fn output_fps(root: &Element) -> Option<f64> {
+    let outputs = root.child("properties")?.child("outputs")?;
+    let main = outputs
+        .elements()
+        .find(|o| o.tag == "output" && o.attr("name") == Some("main"))?;
+    let fps: f64 = main.child("fps")?.texts().next()?.parse().ok()?;
+    (fps.is_finite() && fps > 0.0).then_some(fps)
 }
 
 /// The end of the main output's range, as a length, if a range is set.

@@ -5,7 +5,7 @@
 - **XDTS**（eXchange Digital Time Sheet、セルシス＋東映アニメーション、2018）— CLIP STUDIO PAINT や OpenToonz が読み書きする交換用形式。version 5（2018-11-29）と version 10（2022-12-06）の両方に対応
 - **TDTS** — 東映アニメーション デジタルタイムシートのネイティブ形式。XDTS に似ていますが**同じではありません**
 - **STS** — シラヘイタイムシートのバイナリ形式。今は DiTiS が読み書きしています（[STS](#sts)）
-- **DiTiS** — DiTiS の独自形式（`.ditis` / `.json`）。セル欄を読み書きし、このクレートがモデルに持たないもの（FPS、挿入・無効行、取り込み元の XDTS / TDTS など）も**そのまま保って書き戻します**（[DiTiS](#ditis)）
+- **DiTiS** — DiTiS の独自形式（`.ditis` / `.json`）。セル欄を読み書きし、FPS を読み書きし、このクレートがモデルに持たないもの（挿入・無効行、取り込み元の XDTS / TDTS など）も**そのまま保って書き戻します**（[DiTiS](#ditis)）
 - **TNZ** — OpenToonz / Tahoma2D のシーンファイル。**読み込みのみ**で、OpenToonz 自身の XDTS 書き出しと同じ解釈でセル欄を取り出します（[OpenToonz のシーン](#opentoonz-のシーンtnz)）
 
 形式が分からないファイルは `xdts::from_bytes` に渡せば、中身の先頭で判別して読みます（拡張子は見ません）。
@@ -68,6 +68,7 @@ pub struct TimeTable   { name, duration, columns, tracks,        // セル欄
                          cell_field: u32,                        // セル欄の欄ID（0 か 4）
                          dialogue: Field, camera: Field,         // 台詞欄（3）、カメラワーク欄（5）
                          color: u32, direction: String,          // シートの色、欄の上の指示
+                         fps: Option<f64>,                       // FPS（TNZ・DiTiS だけが持つ）
                          extra: Extra,                           // 知らないキー
                          extra_fields: Vec<json::Value>,         // 読まない欄（丸ごと）
                          extra_headers: Vec<json::Value> }       // その欄のヘッダ
@@ -208,7 +209,7 @@ TDTS が持っていて XDTS が持たないもの——`episode`、`direction`�
 
 version 5 は形が違い（包みが無く `timeTables` が直下）、このクレートは**読めますが書けません**。したがって version 5 のファイルは 10 として書き出されます。これは意図した格上げで、`timeSheets` の包みに `version: 5` と書くのは——このクレートが存在する理由そのものの間違いです。
 
-公開仕様に FPS の属性はありません。
+公開仕様に FPS の属性はありません。XDTS・TDTS のシートの `TimeTable::fps` は `None` で、24fps として読まれます。
 
 `cut` と `scene` は公開スキーマでは `\d{1,4}` ですが、**書かれた値をそのまま出力します**。JSON Schema の `pattern` はアンカーなしの検索なので `C-112` も `12345` もこのパターンを満たしますし、数字を1つも含まない値の場合は空文字列にしても（`""` も `\d{1,4}` にマッチしないので）適合にはならず、番号だけが失われます。実際 `tests/data/synthetic_v5.xdts` は `"scene": ""` を持っています——アプリケーション自身が、自分のパターンが拒否する値を書いているわけです。仕様より厳しいリーダーに拒否されるのは目に見えて直せますが、カット番号が黙って書き換わるのは直せません。数字だけに落としたい場合は `xdts::header_number()` を呼んでください。
 
@@ -242,7 +243,7 @@ let sheet = Sheet {
     ..Sheet::default()
 };
 for loss in sheet.losses(Format::Xdts) {
-    // loss.kind は LossKind（Episode、Dialogue、Marks、Keys(["fps"]) …）
+    // loss.kind は LossKind（Episode、Dialogue、Marks、Fps("30")、Keys(["timesheetSource"]) …）
     // loss.table / column / frame は場所（0始まり）、loss.refused は書き出し自体が断られるか
     eprintln!("{loss}"); // XDTS has no place for the episode; left out
 }
@@ -250,7 +251,8 @@ for loss in sheet.losses(Format::Xdts) {
 
 - **構造化されています**。`LossKind` で種類、`table`・`column`・`frame` で場所、`refused` で「落として書く」か「書き出しが `Error::Unsupported` で断る」かが分かります。`Display` は人が読む文で、コマと列を1から数えます
 - **書き出しと一致します**。どの形式でも「`refused` を含む」と「書き出しが失敗する」が一致することを、数千のシートで確かめています（`tests/losses.rs`）
-- 読んだ形式に保っていたキーや欄は、別の形式に書くと落ちるので、**キー名で**挙げます（DiTiS の `fps` など）
+- 読んだ形式に保っていたキーや欄は、別の形式に書くと落ちるので、**キー名で**挙げます（DiTiS の `timesheetSource` など）
+- **FPS** は、24 以外のシートを XDTS・TDTS・STS に書くときだけ挙げます。この3形式は FPS を持たず、24fps として読まれるからです（DiTiS も、24 以外のシートを XDTS・TDTS に保存しません）
 - DiTiS と STS は全コマに値を持つ形式なので、**同じ絵をもう一度指定した**こと（保持との区別）を表せません。これも `Repeated` として挙げます
 - 厳格に変換したい呼び出し側は、一覧が空でなければ書かない、とすれば済みます。既存の書き出し関数の挙動は変えていません
 
@@ -294,7 +296,8 @@ DiTiS の独自形式は、ヘッダ行のない JSON です（DiTiS の `buildD
 - **読み込み**は DiTiS 自身の XDTS 書き出し（`buildTimesheetTable`）と同じく変化点に直します。`×` と `""` はどちらも `SYMBOL_NULL_CELL`、`○` `●` は `SYMBOL_TICK_1` / `SYMBOL_TICK_2`、`-` は `SYMBOL_HYPHEN` です
 - **書き出し**は DiTiS の取り込み（`importExchangeTimesheet`）と同じく、各値を次の変化まで埋めます（空は `×`、`SYMBOL_HYPHEN` は続けている番号）。ただし列の**末尾の空は書きません**（DiTiS 自身がそう保存します）
 - **バイト単位の往復**：DiTiS から読んだシートは、モデルが持つキー（`name`・`frames`・`layers`・`data`）も含めた**全キーをファイルの順で** `TimeTable::extra` に保ち、その順で書きます（モデルが持つキーの値はモデルから書きます）。`data` はセルが変わっていない間は**読んだまま**書き戻すので、空のコマが `×` だったか `""` だったか、`-` だったかも残ります。セルを変えると `data` はモデルから書き直します
-- **モデルに無いもの**——FPS、ページの長さ、挿入・無効行、メモ、そして `timesheetSource`（取り込み元の XDTS / TDTS 文書。DiTiS が編集できない台詞・カメラ・色はここに残っています）——は `TimeTable::extra` と `Sheet::extra` に読んだまま保ち、**DiTiS の形式にだけ**書き戻します。DiTiS 以外から来たシートは、新規の DiTiS シートと同じもの（24fps、1ページ、挿入・無効行なし）を付けて書きます
+- **FPS** は `TimeTable::fps` に読み、書き出すときはモデルの値を書きます。FPS を持たない形式から来たシートは 24 を書きます
+- **モデルに無いもの**——ページの長さ、挿入・無効行、メモ、そして `timesheetSource`（取り込み元の XDTS / TDTS 文書。DiTiS が編集できない台詞・カメラ・色はここに残っています）——は `TimeTable::extra` と `Sheet::extra` に読んだまま保ち、**DiTiS の形式にだけ**書き戻します。DiTiS 以外から来たシートは、新規の DiTiS シートと同じもの（1ページ、挿入・無効行なし）を付けて書きます
 - DiTiS が持つのはセル欄だけなので、シートの台詞欄・カメラ欄と p1 の印は書きません
 - DiTiS は全コマに値を持つので、ファイルの大きさは「コマ数×列数」です。数百バイトの XDTS でも百万コマ・数千列を名乗れるため、書き出しは先に必要な値の数を数え、`ditis::MAX_CELLS`（1,000万）を超えるシートは組み立てる前に `Error::Unsupported` で断ります。そのため `ditis::to_string` / `to_value` は `Result` を返します
 
@@ -315,7 +318,9 @@ DiTiS の独自形式は、ヘッダ行のない JSON です（DiTiS の `buildD
 
 書き出しが持たないものとして、**台詞**も読みます。台詞列（サウンドテキスト列）は台詞欄の列になり、列名（なければレベル名）を話者として、台詞の始まるコマに〈話者、台詞〉、続くコマに `SYMBOL_HYPHEN` を置きます。この並べ方は手元で唯一台詞を持つシート `tests/data/synthetic_v5.xdts`（別のエディタの架空のサンプル）に倣ったもので、アプリケーションが期待する形だという根拠ではありません。台詞列はセル欄でも書き出しと同じく空の列を1つ占めます。
 
-読まないもの：サブ Xsheet の中身、FPS（`<output name="main"><fps>` にありますが、共通モデルに FPS がありません）、カメラ（`<pegbar id="Camera1">` のキーフレーム。XDTS のカメラワーク欄は指示の文字列で、数値から PAN などへの対応を決める根拠がありません。OpenToonz 自身の書き出しもカメラを扱いません）。タイムテーブル名は空です——OpenToonz はシーンのファイル名を使いますが、それはファイルの中にありません。
+FPS は出力設定（`<output name="main"><fps>`）から `TimeTable::fps` に読みます。DiTiS に書けば、その FPS になります（以前は読まずに 24 と書いていました）。
+
+読まないもの：サブ Xsheet の中身、カメラ（`<pegbar id="Camera1">` のキーフレーム。XDTS のカメラワーク欄は指示の文字列で、数値から PAN などへの対応を決める根拠がありません。OpenToonz 自身の書き出しもカメラを扱いません）。タイムテーブル名は空です——OpenToonz はシーンのファイル名を使いますが、それはファイルの中にありません。
 
 **Tahoma2D 固有の保存内容は読めません。** Tahoma2D は空きコマを直前の絵の続きとして表示する「暗黙のホールド」（シーンには保存されず、環境設定 `EnableImplicitHold` で決まる）、ストップフレーム（セルとして `x`）、列のループ（`<loops>`）を持ちますが、このクレートはどれも解釈しません。Tahoma2D のシーンでは、空きコマが × になり、`x` が絵の番号として読まれます。Tahoma2D の XDTS 書き出しのセルマークの既定も OpenToonz と違います（○ が 0、● が 1）。
 

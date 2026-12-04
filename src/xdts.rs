@@ -698,6 +698,7 @@ pub(crate) fn time_table_from_value_with(
         // by this one function. XDTS has none of them and simply has none.
         color: tt.get("color").and_then(|c| c.as_index()).unwrap_or(0),
         direction: tt.get("direction").map(|d| d.to_text()).unwrap_or_default(),
+        fps: None,
         head_dummy: count(tt, "headDummykomas"),
         foot_dummy: count(tt, "footDummykomas"),
     })

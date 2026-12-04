@@ -174,7 +174,8 @@ fn nothing_is_lost_going_home() {
 }
 
 /// What was kept for one format is named when it goes to another, by key:
-/// DiTiS's frame rate is the one a person converting would ask after.
+/// DiTiS's `timesheetSource`, say. The model's own keys are not among them,
+/// the frame rate included, which has a place in the model now.
 #[test]
 fn a_formats_own_keys_are_named() {
     let s = ditis::from_str(&fixture("ditis_imported.ditis")).unwrap();
@@ -186,8 +187,9 @@ fn a_formats_own_keys_are_named() {
             _ => None,
         })
         .unwrap();
-    assert!(keys.contains(&"fps".to_string()), "{keys:?}");
+    assert!(keys.contains(&"timesheetSource".to_string()), "{keys:?}");
     assert!(!keys.contains(&"data".to_string()), "{keys:?}");
+    assert!(!keys.contains(&"fps".to_string()), "{keys:?}");
 
     let seven = tdts::from_str(&fixture("synthetic_v7.tdts")).unwrap();
     assert!(seven
@@ -261,4 +263,40 @@ fn a_refusal_in_the_report_is_a_refusal_from_the_writer() {
             assert_eq!(refused, !writes(&sheet, to), "{to:?}: {sheet:?}");
         }
     }
+}
+
+/// The frame rate is lost only where it is not 24: XDTS, TDTS and STS have
+/// no frame rate, and are read as 24.
+#[test]
+fn a_frame_rate_other_than_24_is_lost_where_there_is_no_place_for_it() {
+    let at = |fps: Option<f64>| Sheet {
+        tables: vec![TimeTable {
+            duration: 6,
+            fps,
+            ..TimeTable::default()
+        }],
+        ..Sheet::default()
+    };
+    let fps = |s: &Sheet, to: Format| -> Vec<LossKind> {
+        s.losses(to)
+            .into_iter()
+            .map(|l| l.kind)
+            .filter(|k| matches!(k, LossKind::Fps(_)))
+            .collect()
+    };
+    for to in [Format::Xdts, Format::Tdts, Format::Sts] {
+        assert_eq!(
+            fps(&at(Some(30.0)), to),
+            [LossKind::Fps("30".into())],
+            "{to:?}"
+        );
+        assert_eq!(
+            fps(&at(Some(29.97)), to),
+            [LossKind::Fps("29.97".into())],
+            "{to:?}"
+        );
+        assert!(fps(&at(Some(24.0)), to).is_empty(), "{to:?}");
+        assert!(fps(&at(None), to).is_empty(), "{to:?}");
+    }
+    assert!(fps(&at(Some(30.0)), Format::Ditis).is_empty());
 }
