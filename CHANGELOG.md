@@ -1,8 +1,8 @@
 # 変更履歴
 
-## 未公開（互換性のない変更を含むので 0.3.0 になる予定）
+## 0.3.0
 
-制作データが失われる不具合と、外から来たファイルでプロセスが落ちる不具合を直し、変換で失われるものを書く前に知らせる仕組みを加えた版です。
+制作データが失われる不具合と、外から来たファイルでプロセスが落ちる不具合を直し、変換で失われるものを書く前に知らせる仕組みを加えた版です。TDTS の兼用カットとタブは、東映デジタルタイムシートで確かめた形どおりに読み書きします。
 
 ### 直した不具合
 
@@ -12,12 +12,13 @@
 - XDTS の読み込みが欄4をセル欄として読んでいました。欄4は TDTS の欄で、XDTS では知らない欄として保ちます
 - **TDTS のタブが「リビジョン」として隠れる**：1つの `timeSheet` に複数ある `timeTables` を、最後を現在のシート、それより前を過去のリビジョンとして読んでいたため、最後以外のタブはシートとして見えず、XDTS に変換すると落ちていました。東映デジタルタイムシート v2.45.0 で確かめると、これはリビジョンではなく**タブ**（`sheet1`, `sheet2`, …）で、どれも同等のシートです。今はすべて `Sheet::tables` に読みます（issue #22）
 - **兼用カットのヘッダが上書きされる**：兼用カットのある TDTS は、最初のカットのヘッダ（カット番号・シーン・話数・作業伝票）をすべてのカットに書いていました。兼用カットはそれぞれ自分のヘッダを持ちます。今はカットごとに `Sheet` を1つとして読み書きします
-- 中身の無いシートを TDTS に書くと、アプリが書かない `fields` を足していました
+- 中身の無いシートを TDTS に書くと、アプリケーションが書かない `fields` を足していました
 
 ### 追加
 
 - `Sheet::losses(Format)`：書く前に、そのシートが持っていて書き先に置き場所のないものを `Loss`（種類 `LossKind`・場所・書き出しが断られるか）の一覧で返します。どの形式でも、断られるものを含む一覧と書き出しの失敗が一致することをテストしています
-- `examples/convert` が失われるものを表示し、`--strict` で1つでも失われる出力を書かなくなりました
+- `examples/convert` が失われるものを表示し、`--strict` で1つでも失われる出力を書かなくなりました。兼用カットのある TDTS を TDTS 以外に書くときは、カットごとに番号付きのファイル（`out_1.xdts` など）を書きます
+- 兼用カットを読み書きする `xdts::cuts_from_bytes` / `cuts_from_str`（形式を問わずすべてのカットを `Vec<Sheet>` で返す）、`tdts::cuts_from_str` / `cuts_to_string` / `cuts_to_value`、`Error::Cuts`、`Sheet::cut_extra`
 - `TimeTable::fps`：OpenToonz のシーンの出力設定と DiTiS のシートから FPS を読み、DiTiS に書きます。30fps のシーンを DiTiS に書くと 24 になっていたのが直ります。24 以外の FPS を XDTS・TDTS・STS に書くと `Sheet::losses` が `LossKind::Fps` を挙げます（DiTiS の `fps` は `LossKind::Keys` に入らなくなりました）
 - `MAX_FRAMES`（100万コマ）と `ditis::MAX_CELLS`（1,000万値）
 - `Format::Sts`（`Sheet::losses` で書き先に指定するため。`read_from` にはなりません）
@@ -25,6 +26,9 @@
 - テスト：CLIP STUDIO PAINT EX 5.1.5 が書き出した XDTS 3枚（`tests/data/csp_5_1_5_*.xdts`）と `tests/csp_5_1_5.rs`。カメラワーク欄・中割記号・途中の空セル・同じセルの指定し直しを、アプリケーションの実物で確かめる
 - テスト：`tests/p1.rs`（印と絵の番号の組）、`tests/losses.rs`、`tests/robustness.rs`、AE_RemapTria の STS（`tests/data/remaptria_sjis.sts`、MIT）
 - FORMATS.md：公式資料の再確認（version 11 は存在しないこと、CSP Ver.1.13.0 のリリースノート）、他のアプリケーションの対応表、手動検証のチェックリスト、今後の開発項目
+- FORMATS.md：実物での確認を追記
+  - CLIP STUDIO PAINT EX 5.1.5：macOS と Windows で同じ内容の XDTS がバイト単位で同じになること。version 10 のファイルも、このクレートの書き出しも読めるが、カメラの値は読み込みに使わないこと
+  - 東映デジタルタイムシート v2.45.0：CELL 欄が `fieldId` 4 であること、TDTS・XDTS とも version 10 を書くこと、カメラ欄と作業伝票の形、兼用カット（`timeSheets`）とタブ（`timeTables`）
 
 ### 互換性のない変更
 
@@ -32,12 +36,12 @@
 - **`Sheet` は1つのカット**です。兼用カットのある TDTS は `tdts::cuts_from_str`（`Vec<Sheet>`）で読み、`tdts::cuts_to_string` / `cuts_to_value` で書きます。`tdts::from_str` と、形式を問わない `from_str` / `from_bytes` は、兼用カットのあるファイルを新しい `Error::Cuts(n)` で断ります。形式を問わずすべてのカットを読むには、新しい `xdts::cuts_from_bytes` / `cuts_from_str` を使います
 - `timeSheets[]` が持つ知らないキー（`free` など）は、`TimeTable::sheet_extra` をやめて、カットの `Sheet::cut_extra` に保ちます
 - TDTS の書き出しは、`Sheet` のタイムテーブルをすべて1つの `timeSheet` のタブとして書きます。以前はタイムテーブル1つにつき `timeSheet` を1つ書いていたので、XDTS など1カットの形式から来た複数のタイムテーブルは、今は1つのカットのタブになります
-- `examples/convert` は、兼用カットのある TDTS を TDTS 以外に書くとき、カットごとに番号付きのファイル（`out_1.xdts` など）を書きます
 - `TimeTable` に `extra_fields`・`extra_headers`・`fps` が増えました。構造体リテラルには `..Default::default()` を付けてください
 - `ditis::to_string` と `ditis::to_value` が `Result` を返します（`MAX_CELLS` を超えるシートは `Error::Unsupported`）
 - `xdts::time_table_from_value` が `Result` を返します（`MAX_FRAMES` を超えるコマは `Error::Parse`）
 - `MAX_FRAMES` を超える長さ・コマ番号を持つファイルは、どの形式でも `Error::Parse` になります
 - TNZ：サウンド列が列を占め、末尾の名前のない列も中身があれば残るので、列の数と番号が変わることがあります
+- TDTS の書き出しで、`fields` を `fieldId` の順に並べます。欄4から読んだシートは、以前は欄4・3・5の順でした
 - XDTS の書き出しを CLIP STUDIO PAINT EX 5.1.5 の書き出しに合わせました（`tests/data/csp_5_1_5_*.xdts` とバイト一致）
   - **version**：カメラ位置があっても 5 を書きます（以前は 10）。`xdts::version()` は常に `xdts::VERSION` を返します。5.1.5 がカメラ位置入りのファイルを version 5 で書き出すためです
   - **キーの順**：`timeTables`, `version`, `header`。時間表は `duration`, `fields`, `name`, `timeTableHeaders`。欄・ヘッダ・コマは中身が先（`tracks` → `fieldId`、`names` → `fieldId`、`data` → `frame`）、トラックは `trackNo` → `frames`

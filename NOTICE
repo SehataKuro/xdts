@@ -49,6 +49,19 @@ tests/data/csp_5_1_5_camera2.xdts
 
 ---
 
+tests/data/tabs_v10.tdts, tests/data/cuts_v10.tdts
+
+  Saved by the 東映 digital timesheet v2.45.0 (Windows) itself, and copied
+  unchanged (incoming/tdts/kenyou/kenyou_2_sheet3.tdts and
+  kenyou_cutno.tdts). The sheets were made for this crate and their
+  contents are invented: a few cell numbers, cuts added with
+  タイムシート > 兼用カット追加, tabs added with the tab bar's +, and in
+  cuts_v10.tdts the cut numbers 12 and 13 and the episode 7. No production
+  sheet was opened. They are the reference for how this crate reads and
+  writes a file of several cuts, and the tabs of a cut.
+
+---
+
 tests/data/synthetic.tnz
 
   Written by hand for this crate, in the shape OpenToonz saves a scene —
