@@ -61,13 +61,14 @@ pub struct Sheet       { cut, scene, episode, operator: String, tables: Vec<Time
                          show_head_dummy: bool, font_colors: Vec<[u8; 3]>,
                          version: u32,                            // 読んだ TDTS の version
                          read_from: Option<Format>,               // 読んだ形式
-                         extra: Extra, header_extra: Extra }      // 知らないキー
+                         extra: Extra, header_extra: Extra,       // 知らないキー
+                         cut_extra: Extra }                       // TDTS の timeSheets[] の知らないキー
 pub struct WorkSlip    { memo: String, processes: Vec<Process>, works: Vec<Work>, extra: Extra }
 pub struct TimeTable   { name, duration, columns, tracks,        // セル欄
                          cell_field: u32,                        // セル欄の欄ID（0 か 4）
                          dialogue: Field, camera: Field,         // 台詞欄（3）、カメラワーク欄（5）
                          color: u32, direction: String,          // シートの色、欄の上の指示
-                         extra: Extra, sheet_extra: Extra,       // 知らないキー
+                         extra: Extra,                           // 知らないキー
                          extra_fields: Vec<json::Value>,         // 読まない欄（丸ごと）
                          extra_headers: Vec<json::Value> }       // その欄のヘッダ
 pub struct Track       { frames: Vec<(usize, Cell)> }             // (コマ番号, セル)
@@ -184,7 +185,8 @@ TDTS の `timeSheets[]` の1つ1つは**カット**です。最初のカット�
 
 兼用カットは**カットごとに自分のヘッダ**（カット番号・シーン・話数・作業伝票）を持ちます。そこでこのクレートは、**1つのカットを1つの `Sheet`** とし、そのタブを `Sheet::tables` に読みます。
 
-- `tdts::cuts_from_str` はファイルのすべてのカットを `Vec<Sheet>` で返し、`tdts::cuts_to_string` はそれを1ファイルに書き戻します
+- `xdts::cuts_from_bytes` / `cuts_from_str` は、形式を問わずファイルのすべてのカットを `Vec<Sheet>` で返します（兼用カットのある TDTS はカットの数だけ、ほかのファイルは1つ）。兼用カットのあるファイルが来るかもしれないときは、これを使ってください
+- `tdts::cuts_from_str` は TDTS のすべてのカットを返し、`tdts::cuts_to_string` はそれを1ファイルに書き戻します。カットの `timeSheets[]` が持つ知らないキー（`free` など）は、そのカットの `Sheet::cut_extra` に保ちます
 - `tdts::from_str` / `to_string` は1カットのファイル用です。兼用カットの無いファイル（これまでのファイルはすべてこれ）はこれまでどおり読めます。**兼用カットのあるファイルは `Error::Cuts` で断ります**。1つ目のカットだけを返すと、残りのカットが黙って落ちるからです。形式を問わない入口（`xdts::from_str` / `from_bytes`）も同じです
 - XDTS はファイルに1つのヘッダしか持たないので、1カット＝1ファイルです。兼用カットのある TDTS は、カットの数だけ XDTS にします（`examples/convert` は `out_1.xdts`, `out_2.xdts`, … と書きます）。アプリの [Xdtsファイルを一括で書き出す] もカットごとにファイルを書きます
 

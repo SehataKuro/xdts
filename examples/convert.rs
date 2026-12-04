@@ -45,11 +45,7 @@ fn main() -> ExitCode {
 
 /// Every cut in the file: one for every format but a TDTS with 兼用カット.
 fn read(input: &str) -> Result<Vec<Sheet>, Box<dyn std::error::Error>> {
-    let bytes = std::fs::read(input)?;
-    match xdts::from_bytes(&bytes) {
-        Err(xdts::Error::Cuts(_)) => Ok(xdts::tdts::cuts_from_str(std::str::from_utf8(&bytes)?)?),
-        other => Ok(vec![other?]),
-    }
+    Ok(xdts::cuts_from_bytes(&std::fs::read(input)?)?)
 }
 
 /// `out.xdts` as the `n`th of several: `out_1.xdts`, counting from 1.

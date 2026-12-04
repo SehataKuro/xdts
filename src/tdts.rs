@@ -58,7 +58,8 @@
 //! [`cuts_to_string`] writes them back as one file. [`from_str`] and
 //! [`to_string`] are the same for a file of one cut, which is every file
 //! that has no 兼用カット; [`from_str`] refuses a file of several with
-//! [`Error::Cuts`] rather than return one cut and drop the rest. XDTS has one
+//! [`Error::Cuts`] rather than return one cut and drop the rest.
+//! [`crate::cuts_from_bytes`] reads every cut of a file of any format. XDTS has one
 //! header to a file, and so one cut: a file of several goes to as many XDTS
 //! files, which is also what the application's own batch export writes.
 //!
@@ -456,8 +457,8 @@ pub fn header(sheet: &Sheet) -> Value {
     finish(h, sheet, &sheet.header_extra)
 }
 
-/// One `timeSheets[]` entry: a cut, its header and its sheets. What the
-/// entry had beside those is kept with the cut's first sheet.
+/// One `timeSheets[]` entry: a cut, its header and its sheets, and what the
+/// entry had beside those ([`Sheet::cut_extra`]).
 fn time_sheet(sheet: &Sheet) -> Value {
     // A tab with no name of its own is named for its place in the cut, as
     // the application names them.
@@ -470,12 +471,7 @@ fn time_sheet(sheet: &Sheet) -> Value {
     let ts = Value::obj()
         .with("header", header(sheet))
         .with("timeTables", Value::Array(tables));
-    let kept = sheet
-        .tables
-        .first()
-        .map(|t| t.sheet_extra.as_slice())
-        .unwrap_or(&[]);
-    let mut ts = finish(ts, sheet, kept);
+    let mut ts = finish(ts, sheet, &sheet.cut_extra);
     // `free` is in every saved sheet, empty in every one seen so far. What a
     // file had in it was kept above; a sheet with none gets the empty one.
     if let Value::Object(m) = &mut ts {
@@ -603,29 +599,26 @@ pub fn cuts_from_str(text: &str) -> Result<Vec<Sheet>, Error> {
             if let Some(h) = ts.get("header") {
                 read_header(&mut sheet, h);
             }
+            // What the entry itself has beside its header and its sheets. An
+            // empty `free` is what the writer puts in every entry anyway, so
+            // it is nothing to keep, and keeping it would make a sheet read
+            // twice differ from the sheet read once.
+            sheet.cut_extra = xdts::extra_of(ts, SHEET_KEYS);
+            sheet
+                .cut_extra
+                .retain(|(k, v)| !(k == "free" && matches!(v, Value::Object(m) if m.is_empty())));
             // Every time table of the cut is one of its sheets — a tab in the
             // application, each a sheet in its own right. All of them are read.
             let tables = ts
                 .get("timeTables")
                 .and_then(|t| t.as_array())
                 .unwrap_or(&[]);
-            for (i, tt) in tables.iter().enumerate() {
+            for tt in tables {
                 if sheet.operator.is_empty() {
                     sheet.operator = xdts::operator_of(tt);
                 }
                 let mut table = xdts::time_table_from_value_with(tt, TABLE_KEYS, true)?;
                 forget_default_headers(&mut table);
-                // What the entry itself had beside its header and its sheets
-                // goes with its first sheet, which the writer takes it from.
-                if i == 0 {
-                    table.sheet_extra = xdts::extra_of(ts, SHEET_KEYS);
-                    // An empty `free` is what the writer puts in every entry
-                    // anyway, so it is nothing to keep, and keeping it would
-                    // make a sheet read twice differ from the sheet read once.
-                    table.sheet_extra.retain(|(k, v)| {
-                        !(k == "free" && matches!(v, Value::Object(m) if m.is_empty()))
-                    });
-                }
                 sheet.tables.push(table);
             }
             Ok(sheet)

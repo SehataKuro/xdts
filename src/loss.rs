@@ -337,6 +337,7 @@ impl Sheet {
             };
             let mut keys = key_names(&self.extra, modelled);
             keys.extend(key_names(&self.header_extra, &[]));
+            keys.extend(key_names(&self.cut_extra, &[]));
             keys.extend(key_names(&self.work_slip.extra, &[]));
             if !keys.is_empty() {
                 r.lose(LossKind::Keys(keys), sheet);
@@ -455,8 +456,7 @@ fn table_losses(r: &mut Report, i: usize, t: &TimeTable, foreign: Option<Format>
         } else {
             &[]
         };
-        let mut keys = key_names(&t.extra, modelled);
-        keys.extend(key_names(&t.sheet_extra, &[]));
+        let keys = key_names(&t.extra, modelled);
         if !keys.is_empty() {
             r.lose(LossKind::Keys(keys), here);
         }

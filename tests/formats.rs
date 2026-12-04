@@ -1415,7 +1415,7 @@ fn keys_this_crate_does_not_know_come_back_where_they_were() {
     assert_eq!(sheet.work_slip.extra.len(), 1);
     assert_eq!(sheet.tables[0].extra.len(), 1);
     // `locked`, and `free` because there is something in it now.
-    assert_eq!(sheet.tables[0].sheet_extra.len(), 2);
+    assert_eq!(sheet.cut_extra.len(), 2);
 
     let again = tdts::to_string(&sheet, &WriteOptions::default());
     assert_eq!(
@@ -1499,4 +1499,73 @@ fn an_unknown_version_is_read_as_written() {
         .map(|(f, c)| (*f, c.value.as_str()))
         .collect();
     assert_eq!(values, [(0, "1"), (2, "1"), (3, "×")]);
+}
+
+/// What a `timeSheets[]` entry has beside its header and its sheets belongs
+/// to the cut, each cut its own, and stays with it however its sheets are
+/// reordered or removed.
+#[test]
+fn a_cuts_own_keys_stay_with_the_cut() {
+    let mut v = json::parse(fixture("cuts_v10.tdts").split_once('\n').unwrap().1).unwrap();
+    if let json::Value::Object(root) = &mut v {
+        for (k, cuts) in root.iter_mut() {
+            let (true, json::Value::Array(cuts)) = (k == "timeSheets", cuts) else {
+                continue;
+            };
+            for (i, cut) in cuts.iter_mut().enumerate() {
+                if let json::Value::Object(m) = cut {
+                    m.push(("locked".into(), json::Value::from(i as i64)));
+                    m.sort_by(|a, b| a.0.cmp(&b.0));
+                }
+            }
+        }
+    }
+    let text = format!("{}\n{}\n", tdts::HEADER, v.to_pretty_indent(4));
+    let mut cuts = tdts::cuts_from_str(&text).unwrap();
+    let locked = |s: &Sheet| {
+        s.cut_extra
+            .iter()
+            .find(|(k, _)| k == "locked")
+            .map(|(_, v)| v.to_text())
+    };
+    assert_eq!(locked(&cuts[0]).as_deref(), Some("0"));
+    assert_eq!(locked(&cuts[1]).as_deref(), Some("1"));
+    assert_eq!(tdts::cuts_to_string(&cuts, &WriteOptions::default()), text);
+
+    // A cut with its sheets taken away still has its keys.
+    cuts[1].tables.clear();
+    let again =
+        tdts::cuts_from_str(&tdts::cuts_to_string(&cuts, &WriteOptions::default())).unwrap();
+    assert_eq!(locked(&again[1]).as_deref(), Some("1"));
+}
+
+/// `cuts_from_bytes` reads every cut of any format: a TDTS file of several
+/// cuts as several sheets, which `from_bytes` refuses, and any other file as
+/// the one sheet `from_bytes` reads.
+#[test]
+fn every_cut_of_any_file_is_read() {
+    let several = fixture("cuts_v10.tdts");
+    assert!(matches!(
+        xdts::from_bytes(several.as_bytes()),
+        Err(xdts::Error::Cuts(2))
+    ));
+    let cuts = xdts::cuts_from_bytes(several.as_bytes()).unwrap();
+    let numbers: Vec<_> = cuts.iter().map(|c| c.cut.as_str()).collect();
+    assert_eq!(numbers, ["12", "13"]);
+
+    for name in [
+        "csp_5_1_5_camera.xdts",
+        "saved_v10.tdts",
+        "synthetic.tnz",
+        "ditis_new.ditis",
+        "remaptria_sjis.sts",
+    ] {
+        let bytes =
+            std::fs::read(format!("{}/tests/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        assert_eq!(
+            xdts::cuts_from_bytes(&bytes).unwrap(),
+            [xdts::from_bytes(&bytes).unwrap()],
+            "{name}"
+        );
+    }
 }
