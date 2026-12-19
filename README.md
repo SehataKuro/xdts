@@ -109,7 +109,7 @@ pub type   Extra       = Vec<(String, json::Value)>;
 
 **version 11 は公式の version ではありません。** 公式のダウンロードページ（[celsys.com/xdts](https://www.celsys.com/xdts/)）が配っているのは今も 2022-12-06 版の仕様書（PDF の更新日 2022-12-05）で、そのスキーマは `"enum": [5, 10]` です。`XDTSFileFormat_ver11_*.pdf` は存在しません（404）。CLIP STUDIO PAINT のリリースノートにも XDTS の version を上げたという記述はありません。公開されている中で 11 を書いていたと分かっているのは **DiTiS の初期版**（コミット `295b38e`〜`cef38d4` の前、2026-02〜10）で、DiTiS 自身の FORMATS.md も今は「DiTiS 独自の 11」と呼んで 5 / 10 に直しています。その版はセルに DiTiS 自身の記号（`×` `○` `●` `-`）をそのまま書き、値のある全コマに変化点を置いていました。
 
-ただし **11 が DiTiS だけのものかは分かりません**。DiTiS 初期版の書き出しが持っていた中身の無いキー（`comas`・`komas`・`tableHeader`・`tableHeaders`・`timeLineHeaders`・`timeTableData`）は、東映デジタルタイムシート（v2.45.0）が CELL 欄から書き出した XDTS とまったく同じで、DiTiS はこのアプリの書き出しを手本にしていました。v2.45.0 は 10 を書きますが、その後の 3.x が 11 を書いている可能性があります（#14 で確かめる）。
+**11 は DiTiS 初期版だけのもので、DiTiS 自身が取り消しています。** ほかに 11 を書くアプリケーションは確認されていません。DiTiS 初期版の書き出しが持っていた中身の無いキー（`comas`・`komas`・`tableHeader`・`tableHeaders`・`timeLineHeaders`・`timeTableData`）は、東映デジタルタイムシート（v2.45.0）が CELL 欄から書き出した XDTS とまったく同じで、DiTiS はこのアプリの書き出しを手本にしていましたが、手本の v2.45.0 が書くのは 10 です。11 は DiTiS が独自に付けた番号で、新しく 11 を書くファイルを作るべきではありません。
 
 version 11 のファイルも、ほかの未知の version と同じく**書かれたとおりに**読みます。DiTiS 初期版のファイルではセルに `×` などがそのまま文字として残りますが、いまの DiTiS で開き直せば DiTiS 自身が直します（`encodeTimesheetValue`）。
 
