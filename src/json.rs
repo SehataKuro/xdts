@@ -105,12 +105,24 @@ impl Value {
 
     /// Laid out over several lines, two spaces to a level.
     pub fn to_pretty(&self) -> String {
-        self.to_pretty_indent(2)
+        let mut s = String::new();
+        write_value(
+            &mut s,
+            self,
+            0,
+            Some(Layout {
+                width: 2,
+                colon_space: true,
+                open_empty_arrays: false,
+            }),
+        );
+        s
     }
 
-    /// The same, with the indent the writer being matched uses: the 東映
-    /// digital timesheet writes four spaces to a level, and a sheet saved by
-    /// it is only reproduced byte for byte that way.
+    /// As the 東映 digital timesheet lays a sheet out, with `width` spaces to
+    /// a level (it writes four): a sheet saved by it is only reproduced byte
+    /// for byte that way. Unlike [`Value::to_pretty`], an empty array takes
+    /// two lines here, as the application writes one.
     pub fn to_pretty_indent(&self, width: usize) -> String {
         let mut s = String::new();
         write_value(
@@ -120,6 +132,7 @@ impl Value {
             Some(Layout {
                 width,
                 colon_space: true,
+                open_empty_arrays: true,
             }),
         );
         s
@@ -136,6 +149,7 @@ impl Value {
             Some(Layout {
                 width: 0,
                 colon_space: false,
+                open_empty_arrays: false,
             }),
         );
         s
@@ -235,6 +249,13 @@ struct Layout {
     width: usize,
     /// Whether a space follows the colon after a key.
     colon_space: bool,
+    /// Whether an empty array takes two lines, as an empty object does.
+    ///
+    /// 東映デジタルタイムシート v3.8.0 saves `free` as an empty array, and
+    /// writes it `[`, a newline and an indented `]`, as it writes an empty
+    /// object (`incoming/tdts/v3.8.0/`). Only that layout does: CLIP STUDIO
+    /// PAINT's has no empty array to go by, and DiTiS writes `[]`.
+    open_empty_arrays: bool,
 }
 
 fn write_value(out: &mut String, v: &Value, depth: usize, pretty: Option<Layout>) {
@@ -246,6 +267,14 @@ fn write_value(out: &mut String, v: &Value, depth: usize, pretty: Option<Layout>
         Value::Array(a) => {
             // The applications put every element on its own line, however
             // small; a saved sheet is matched byte for byte only this way.
+            if a.is_empty() {
+                if let Some(p) = pretty.filter(|p| p.open_empty_arrays) {
+                    out.push_str("[\n");
+                    indent(out, depth, p.width);
+                    out.push(']');
+                    return;
+                }
+            }
             let Some(Layout { width, .. }) = pretty.filter(|_| !a.is_empty()) else {
                 out.push('[');
                 for (i, x) in a.iter().enumerate() {

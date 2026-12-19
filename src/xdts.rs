@@ -31,7 +31,7 @@
 //!
 //! The published schema requires `timeTables` and `version` and makes
 //! `header` optional. Inside, `duration` has a minimum of 1, `fieldId` must
-//! be 0, 3 or 5, `data[].id` must be 0, and `values` needs at least one
+//! be 0, 3 or 5, `data[].id` must be 0 or 1, and `values` needs at least one
 //! element. This crate writes all of that. `header.cut` and `header.scene`
 //! are `\d{1,4}`, which files in the wild do not keep to — the Toei digital
 //! timesheet saves an empty `cut` and `scene` (`tests/data/tabs_v10.tdts`) —
@@ -39,28 +39,32 @@
 //!
 //! # Versions
 //!
-//! Two versions are published, and `version` is the one key that tells them
-//! apart:
+//! Three specifications are published, all called *XDTS File Format*:
 //!
-//! | version | document | what it adds |
+//! | date | `version` | what it adds |
 //! |---|---|---|
-//! | 5 | *XDTS File Format*, 2018-11-29 | — |
-//! | 10 | *XDTS File Format*, 2022-12-06 | camerawork carries the camera position |
+//! | 2018-11-29 | 5 | — |
+//! | 2022-12-06 | 5 or 10 | camerawork carries the camera position |
+//! | 2026-12-01 | any integer | the cell marks, `data[].id` 1 ([`ID_CEL_MARK`]) |
 //!
-//! Nothing else in the schema changed: the 2022 document is the 2018 one with
-//! `version` widened to `[5, 10]` and the camerawork field's `values` grown
-//! from the direction alone to the direction plus six numbers (position X and
-//! Y, magnification percentage, rotation angle, centre X and Y).
+//! The 2022 document is the 2018 one with `version` widened to `[5, 10]` and
+//! the camerawork field's `values` grown from the direction alone to the
+//! direction plus six numbers (position X and Y, magnification percentage,
+//! rotation angle, centre X and Y). The 2026 document drops the list of
+//! versions altogether — `version` is an integer and nothing more — and adds
+//! the cell marks. It does not say what any version number means.
 //!
-//! This crate writes 5 all the same, camera position or not, because that is
-//! what CLIP STUDIO PAINT EX 5.1.5 does: its export says `"version": 5` with
-//! all seven camerawork values in it. The application that made the format
-//! is the reader a sheet most needs to agree with, and 5 is also the version
-//! every reader has. See [`version`]. [`from_str`] accepts both, and does
-//! not refuse a version it has not heard of: files saying 11 exist (DiTiS's
-//! first releases wrote it), and are read as written, as any other version
-//! is. The published specifications, the latest dated 2022-12-06, define 5
-//! and 10 and nothing else.
+//! 東映アニメーション デジタルタイムシート v3.8.0 exports `"version": 11`
+//! (`incoming/tdts/v3.8.0/`), as v2.45.0 exported 10. DiTiS's first releases
+//! wrote 11 as well, before that number was in any application this crate
+//! has a file from; DiTiS has since gone back to 5 and 10.
+//!
+//! This crate writes 5 all the same, camera position or marks or not,
+//! because that is what CLIP STUDIO PAINT EX 5.1.5 does: its export says
+//! `"version": 5` with all seven camerawork values in it. The application
+//! that made the format is the reader a sheet most needs to agree with, and
+//! 5 is also the version every reader has. See [`version`]. [`from_str`]
+//! reads every version, and does not refuse one it has not heard of.
 //!
 //! All three fields are written: 0 (cells), and 3 (dialogue) and 5
 //! (camerawork) where the sheet has them.
@@ -86,19 +90,30 @@
 //! two-space indent. This crate wrote that until the 5.1.5 files showed what
 //! the application does. Such a document is still read, like any XDTS.
 //!
-//! # The p1 extension
+//! # Cell marks
 //!
-//! One unofficial extension is carried as well, and it is the one with a
-//! reader: `options` on a cell, holding [`crate::OPTION_KEYFRAME`] or
-//! [`crate::OPTION_REFERENCEFRAME`], with `subversion: "p1"` on the document
-//! to say which extension that is. OpenToonz writes and reads these keys —
-//! they are where it keeps a sheet's circled and triangled numbers — and the
-//! schema they come from is published at
-//! <https://github.com/shun-iwasawa/XDTS-uext>.
+//! A drawing can be marked a key (原画, its number circled) or a reference
+//! for the in-betweens (中割り参考, triangled). Two spellings of this exist,
+//! and both are read into [`crate::Cell::options`] and both are written:
 //!
-//! They are not in the official schema, so a sheet that does not use them is
-//! written without either key and remains exactly what a validator expects:
-//! see [`subversion`].
+//! - The official one, since the 2026-12-01 specification: after the
+//!   instruction, an item of `id` 1 ([`ID_CEL_MARK`]) whose one value is
+//!   [`crate::CEL_MARK_1`] (原画) or [`crate::CEL_MARK_2`] (中割り参考).
+//! - The older p1 extension: `options` on the instruction, holding
+//!   [`crate::OPTION_KEYFRAME`] or [`crate::OPTION_REFERENCEFRAME`], with
+//!   `subversion: "p1"` on the document to say which extension that is.
+//!   OpenToonz writes and reads these keys — they are where it keeps a
+//!   sheet's circled and triangled numbers — and the schema they come from is
+//!   published at <https://github.com/shun-iwasawa/XDTS-uext>.
+//!
+//! A cell mark of any other value is not read as a mark. 東映アニメーション
+//! デジタルタイムシート v3.8.0 does not know the marks yet: it imports a
+//! `CEL_MARK_1` as the text `CEL_M`, cut to five characters like a cell
+//! number, shows no circle, and exports that (`incoming/tdts/v3.8.0/`).
+//!
+//! `options` and `subversion` are not in the official schema, so a sheet
+//! with no marks is written without either key, and without any item of
+//! `id` 1: see [`subversion`].
 
 use crate::json::{self, Value};
 use crate::{
@@ -127,6 +142,14 @@ pub const VERSION_CAMERA: u32 = 10;
 pub fn version(_sheet: &Sheet) -> u32 {
     VERSION
 }
+
+/// `data[].id` of the instruction itself: the cell number, the line, the
+/// camera move.
+pub const ID_INSTRUCTION: u32 = 0;
+
+/// `data[].id` of a cell mark, [`crate::CEL_MARK_1`] or
+/// [`crate::CEL_MARK_2`] — added by the 2026-12-01 specification.
+pub const ID_CEL_MARK: u32 = 1;
 
 /// The `subversion` of the one unofficial extension this crate writes:
 /// *Studio Ponoc extended version 1*.
@@ -181,34 +204,46 @@ pub fn header_number(text: &str) -> String {
 /// takes: one string for a cell, up to two for dialogue, up to seven for a
 /// camera move in version 10. `options` is the p1 extension's, and is left
 /// out when there is none, which is every sheet the published format can
-/// describe.
+/// describe. `marks` are the cell marks (`id` 1) written after the
+/// instruction, one item each, as the 2026-12-01 specification has them.
 pub(crate) fn frame_entry(
     frame: usize,
     values: &[String],
     options: &[String],
+    marks: &[&str],
     font_color: Option<u32>,
 ) -> Value {
-    let mut data = Value::obj();
-    // TDTS puts the colour before the instruction type; its keys are in
-    // alphabetical order, which is the order its files have them in.
-    if let Some(c) = font_color {
-        data = data.with("fontColorId", c);
-    }
-    data = data.with("id", 0u32);
-    if !options.is_empty() {
-        data = data.with(
-            "options",
-            Value::Array(options.iter().map(|o| Value::from(o.as_str())).collect()),
-        );
-    }
-    let values: Vec<Value> = values.iter().map(|v| Value::from(v.as_str())).collect();
+    let item = |id: u32, values: Vec<Value>, options: &[String]| {
+        let mut data = Value::obj();
+        // TDTS puts the colour before the instruction type; its keys are in
+        // alphabetical order, which is the order its files have them in.
+        if let Some(c) = font_color {
+            data = data.with("fontColorId", c);
+        }
+        data = data.with("id", id);
+        if !options.is_empty() {
+            data = data.with(
+                "options",
+                Value::Array(options.iter().map(|o| Value::from(o.as_str())).collect()),
+            );
+        }
+        data.with("values", Value::Array(values))
+    };
     // The schema asks for at least one value, and a frame with nothing in it
     // has no business being a change point.
-    let data = Value::Array(vec![data.with("values", Value::Array(values))]);
+    let values: Vec<Value> = values.iter().map(|v| Value::from(v.as_str())).collect();
+    let mut data = vec![item(ID_INSTRUCTION, values, options)];
+    data.extend(
+        marks
+            .iter()
+            .map(|m| item(ID_CEL_MARK, vec![Value::from(*m)], &[])),
+    );
     // Both formats put the frame number after what is on it: a saved TDTS
     // because `data` sorts before `frame`, an exported XDTS because that is
     // the order it has.
-    Value::obj().with("data", data).with("frame", frame)
+    Value::obj()
+        .with("data", Value::Array(data))
+        .with("frame", frame)
 }
 
 /// The `tracks[]` of one field, numbered from the bottom layer up.
@@ -243,6 +278,8 @@ fn header_entry(id: u32, names: Value) -> Value {
 #[derive(Clone, Copy)]
 pub(crate) struct Dialect {
     pub options: bool,
+    /// Whether a marked cell gets its official cell marks (`id` 1).
+    pub cel_marks: bool,
     pub font_colors: bool,
     /// Whether a track's number comes before its frames.
     ///
@@ -259,12 +296,14 @@ pub(crate) struct Dialect {
 
 pub(crate) const XDTS_DIALECT: Dialect = Dialect {
     options: true,
+    cel_marks: true,
     font_colors: false,
     number_first: true,
 };
 
 pub(crate) const TDTS_DIALECT: Dialect = Dialect {
     options: false,
+    cel_marks: false,
     font_colors: true,
     number_first: false,
 };
@@ -278,9 +317,17 @@ pub(crate) fn cell_frames<'a>(
         tr.frames
             .iter()
             .map(|(f, c)| {
-                let marks: &[String] = if d.options { &c.options } else { &[] };
+                let options: &[String] = if d.options { &c.options } else { &[] };
+                let marks: Vec<&str> = if d.cel_marks {
+                    c.options
+                        .iter()
+                        .filter_map(|o| crate::cel_mark_of_option(o))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 let color = d.font_colors.then_some(c.font_color);
-                frame_entry(*f, std::slice::from_ref(&c.value), marks, color)
+                frame_entry(*f, std::slice::from_ref(&c.value), options, &marks, color)
             })
             .collect()
     })
@@ -294,7 +341,7 @@ pub(crate) fn value_frames<'a>(f: &'a Field, d: Dialect) -> impl Iterator<Item =
             .iter()
             .map(|(fr, i)| {
                 let color = d.font_colors.then_some(i.font_color);
-                frame_entry(*fr, &i.values, &[], color)
+                frame_entry(*fr, &i.values, &[], &[], color)
             })
             .collect()
     })
@@ -524,10 +571,13 @@ fn tracks_of(tt: &Value, id: u32) -> Result<(Vec<Column>, usize), Error> {
                 if f > crate::MAX_FRAMES {
                     return Err(too_long("frame", f));
                 }
-                let data = fr
-                    .get("data")
-                    .and_then(|d| d.as_array())
-                    .and_then(|d| d.first());
+                let items = fr.get("data").and_then(|d| d.as_array()).unwrap_or(&[]);
+                // The instruction is the item of `id` 0; a file from before
+                // the cell marks has only that one, and its first item is it.
+                let data = items
+                    .iter()
+                    .find(|d| d.get("id").and_then(|i| i.as_index()) == Some(ID_INSTRUCTION))
+                    .or_else(|| items.first());
                 let font_color = data
                     .and_then(|d| d.get("fontColorId"))
                     .and_then(|c| c.as_index())
@@ -543,7 +593,18 @@ fn tracks_of(tt: &Value, id: u32) -> Result<(Vec<Column>, usize), Error> {
                 max_frame = max_frame.max(f);
                 // `options` is the p1 extension's and is simply absent from a
                 // file that does not use it.
-                frames.push((f, strings("values"), strings("options"), font_color));
+                let mut options = strings("options");
+                for mark in items
+                    .iter()
+                    .filter(|d| d.get("id").and_then(|i| i.as_index()) == Some(ID_CEL_MARK))
+                    .filter_map(|d| d.get("values")?.as_array()?.first())
+                    .filter_map(|v| crate::option_of_cel_mark(&v.to_text()))
+                {
+                    if !options.iter().any(|o| o == mark) {
+                        options.push(mark.to_string());
+                    }
+                }
+                frames.push((f, strings("values"), options, font_color));
             }
             frames.sort_by_key(|(f, ..)| *f);
             decoded.push((no, frames));

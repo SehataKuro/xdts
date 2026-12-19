@@ -62,6 +62,18 @@ tests/data/tabs_v10.tdts, tests/data/cuts_v10.tdts
 
 ---
 
+tests/data/books_v11.tdts, tests/data/empty_v11.tdts
+
+  Saved by the 東映 digital timesheet v3.8.0 (Windows) itself, and copied
+  unchanged (incoming/tdts/v3.8.0/books_saved.tdts and empty_saved.tdts).
+  books_v11.tdts is incoming/tdts/tdts_action_and_cell.tdts with two books
+  added by this crate's author, opened in the application and saved again;
+  empty_v11.tdts is a new sheet saved with nothing in it. Their contents are
+  invented and no production sheet was opened. They are the reference for
+  version 11, `free` as an empty array, and `books`.
+
+---
+
 tests/data/synthetic.tnz
 
   Written by hand for this crate, in the shape OpenToonz saves a scene —

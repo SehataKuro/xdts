@@ -10,7 +10,8 @@
 
 use xdts::{
     ditis, json, tdts, xdts as x, Cell, Field, Format, LossKind, Sheet, TimeTable, Track,
-    ValueTrack, WriteOptions, HYPHEN, NULL_CELL, OPTION_KEYFRAME, OPTION_REFERENCEFRAME, TICK_1,
+    ValueTrack, WriteOptions, CEL_MARK_1, CEL_MARK_2, HYPHEN, NULL_CELL, OPTION_KEYFRAME,
+    OPTION_REFERENCEFRAME, TICK_1,
 };
 
 fn sheet_of(frames: Vec<(usize, Cell)>) -> Sheet {
@@ -164,10 +165,11 @@ fn an_unknown_option_is_kept() {
     );
 }
 
-/// The marks only add: a reader that knows nothing of p1 and drops
-/// `options` and `subversion` reads the same drawings on the same frames.
+/// The marks only add: a reader that knows neither spelling of them —
+/// dropping p1's `options` and `subversion`, and the cell marks of `id` 1 —
+/// reads the same drawings on the same frames.
 #[test]
-fn a_reader_without_p1_reads_the_same_drawings() {
+fn a_reader_without_the_marks_reads_the_same_drawings() {
     let s = sheet_of(vec![
         (0, key("1")),
         (3, reference("2")),
@@ -194,10 +196,104 @@ fn a_reader_without_p1_reads_the_same_drawings() {
                 m.retain(|(k, _)| k != "options" && k != "subversion");
                 m.iter_mut().for_each(|(_, v)| strip(v));
             }
-            json::Value::Array(a) => a.iter_mut().for_each(strip),
+            json::Value::Array(a) => {
+                a.retain(|x| x.get("id").and_then(|i| i.as_index()) != Some(1));
+                a.iter_mut().for_each(strip);
+            }
             _ => {}
         }
     }
+}
+
+/// A reader of the 2026-12-01 specification alone — which has the cell
+/// marks of `id` 1 and not p1 — finds the same marks on the same drawings.
+#[test]
+fn a_reader_of_the_official_marks_alone_reads_them() {
+    let s = sheet_of(vec![(0, key("1")), (3, reference("2")), (6, "3".into())]);
+    let text = x::to_string(&s, &WriteOptions::default());
+    let mut v = json::parse(text.split_once('\n').unwrap().1).unwrap();
+    strip_p1(&mut v);
+    assert!(!json::Value::to_compact(&v).contains("OPTION_"));
+    assert_eq!(frames(&x::from_value(&v).unwrap()), frames(&s));
+
+    fn strip_p1(v: &mut json::Value) {
+        match v {
+            json::Value::Object(m) => {
+                m.retain(|(k, _)| k != "options" && k != "subversion");
+                m.iter_mut().for_each(|(_, v)| strip_p1(v));
+            }
+            json::Value::Array(a) => a.iter_mut().for_each(strip_p1),
+            _ => {}
+        }
+    }
+}
+
+/// A marked cell is written as the specification has it: its instruction,
+/// then one item of `id` 1 for each mark.
+#[test]
+fn a_marked_cell_is_written_with_its_official_marks() {
+    let s = sheet_of(vec![(0, key("1")), (3, reference("2")), (6, "3".into())]);
+    let text = x::to_string(&s, &WriteOptions::default());
+    let v = json::parse(text.split_once('\n').unwrap().1).unwrap();
+    let frames = v.get("timeTables").unwrap().as_array().unwrap()[0]
+        .get("fields")
+        .unwrap()
+        .as_array()
+        .unwrap()[0]
+        .get("tracks")
+        .unwrap()
+        .as_array()
+        .unwrap()[0]
+        .get("frames")
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .to_vec();
+    let items = |i: usize| -> Vec<(u32, String)> {
+        frames[i]
+            .get("data")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| {
+                (
+                    d.get("id").unwrap().as_index().unwrap(),
+                    d.get("values").unwrap().as_array().unwrap()[0].to_text(),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(
+        items(0),
+        [(0, "1".to_string()), (1, CEL_MARK_1.to_string())]
+    );
+    assert_eq!(
+        items(1),
+        [(0, "2".to_string()), (1, CEL_MARK_2.to_string())]
+    );
+    assert_eq!(items(2), [(0, "3".to_string())]);
+}
+
+/// A mark the specification does not define is not a mark: 東映デジタル
+/// タイムシート v3.8.0 keeps an imported `CEL_MARK_1` as `CEL_M`, cut to five
+/// characters, and that is read as the drawing alone.
+#[test]
+fn an_undefined_mark_is_not_read_as_one() {
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/incoming/tdts/v3.8.0/marks_export_action.xdts"
+    ))
+    .unwrap();
+    let s = x::from_str(&text).unwrap();
+    let values: Vec<_> = frames(&s)
+        .iter()
+        .map(|(f, c)| (*f, c.value.as_str(), c.options.len()))
+        .collect();
+    assert_eq!(
+        values,
+        [(0, "1", 0), (6, "2", 0), (12, "3", 0), (18, "4", 0)]
+    );
 }
 
 /// TDTS and DiTiS have no place for the marks: the drawings go through

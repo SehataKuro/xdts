@@ -1,0 +1,117 @@
+exchangeDigitalTimeSheet Save Data
+{
+    "free": [
+    ],
+    "timeTables": [
+        {
+            "duration": 24,
+            "fields": [
+                {
+                    "fieldId": 0,
+                    "tracks": [
+                        {
+                            "frames": [
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "1"
+                                            ]
+                                        },
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 1,
+                                            "values": [
+                                                "CEL_M"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 0
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "2"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 6
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "3"
+                                            ]
+                                        },
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 1,
+                                            "values": [
+                                                "CEL_M"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 12
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 0,
+                                            "values": [
+                                                "4"
+                                            ]
+                                        },
+                                        {
+                                            "fontColorId": 0,
+                                            "id": 1,
+                                            "values": [
+                                                "CEL_M"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 18
+                                }
+                            ],
+                            "trackNo": 0
+                        }
+                    ]
+                }
+            ],
+            "footDummykomas": 24,
+            "headDummykomas": 24,
+            "name": "marks",
+            "timeTableHeaders": [
+                {
+                    "fieldId": 0,
+                    "names": [
+                        "A"
+                    ]
+                },
+                {
+                    "fieldId": 3,
+                    "names": [
+                        "S1",
+                        "S2"
+                    ]
+                },
+                {
+                    "fieldId": 5,
+                    "names": [
+                        "CAM1",
+                        "CAM2"
+                    ]
+                }
+            ]
+        }
+    ],
+    "version": 11
+}

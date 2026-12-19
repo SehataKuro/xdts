@@ -1,0 +1,96 @@
+exchangeDigitalTimeSheet Save Data
+{
+    "header": {
+        "cut": "1",
+        "scene": "1"
+    },
+    "timeTables": [
+        {
+            "duration": 24,
+            "fields": [
+                {
+                    "fieldId": 0,
+                    "tracks": [
+                        {
+                            "trackNo": 0,
+                            "frames": [
+                                {
+                                    "data": [
+                                        {
+                                            "id": 0,
+                                            "values": [
+                                                "1"
+                                            ]
+                                        },
+                                        {
+                                            "id": 1,
+                                            "values": [
+                                                "CEL_MARK_1"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 0
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "id": 0,
+                                            "values": [
+                                                "2"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 6
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "id": 0,
+                                            "values": [
+                                                "3"
+                                            ]
+                                        },
+                                        {
+                                            "id": 1,
+                                            "values": [
+                                                "CEL_MARK_2"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 12
+                                },
+                                {
+                                    "data": [
+                                        {
+                                            "id": 0,
+                                            "values": [
+                                                "4"
+                                            ]
+                                        },
+                                        {
+                                            "id": 1,
+                                            "values": [
+                                                "CEL_MARK_1"
+                                            ]
+                                        }
+                                    ],
+                                    "frame": 18
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ],
+            "name": "marks",
+            "timeTableHeaders": [
+                {
+                    "fieldId": 0,
+                    "names": [
+                        "A"
+                    ]
+                }
+            ]
+        }
+    ],
+    "version": 11
+}

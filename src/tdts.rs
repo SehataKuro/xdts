@@ -6,20 +6,21 @@
 //!
 //! ```text
 //! toeiDigitalTimeSheet Save Data
-//! { "timeSheets": [ { "free": {}, "header": {...}, "timeTables": [...] } ], "version": 10 }
+//! { "timeSheets": [ { "free": {}, "header": {...}, "timeTables": [...] } ], "version": 11 }
 //! ```
 //!
-//! There is no published specification. What is written here was read off a
-//! sheet the application itself saved: `tests/data/saved_v10.tdts` is that
-//! shape, holding none of that sheet's contents, and `tests/formats.rs`
-//! checks this crate's output against it key for key and reads it back byte
-//! for byte.
+//! There is no published specification. What is written here was read off
+//! sheets the application itself saved: `tests/data/saved_v10.tdts` is the
+//! shape of one from v2.45.0, holding none of its contents, and
+//! `tests/formats.rs` checks this crate's output against it key for key and
+//! reads it back byte for byte, as it does `tests/data/books_v11.tdts` and
+//! `empty_v11.tdts`, saved by v3.8.0.
 //!
 //! It is close to XDTS but **not** XDTS with a different header line:
 //!
 //! | | XDTS | TDTS |
 //! |---|---|---|
-//! | `version` | 5 or 10 | **10** |
+//! | `version` | 5 or 10 (any integer since 2026-12-01) | **10** (v2.45.0), **11** (v3.8.0) |
 //! | sheets | `timeTables` at the top | wrapped in **`timeSheets`**, beside a **`free`** |
 //! | written as | LF, two spaces | LF, **four spaces** |
 //! | `data[]` | `id`, `values` | plus **`fontColorId`** |
@@ -32,12 +33,34 @@
 //! expects. [`from_str`] accepts both, and [`version`] says what is written
 //! back: the version a file was read with, where that shape can be written.
 //!
-//! Two of those keys are worth a note, because this crate had them wrong
-//! until a saved sheet turned up. It wrote `showHeaderDummy`, which no saved
-//! sheet has — the key is `showHeadDummy`, the head of the sheet, as
-//! `headDummykomas` counts its dummy frames — and it wrote a `books`, which
-//! no saved sheet has either. Both came from following another editor's
-//! sample file as though it were the format.
+//! v3.8.0 saves `"version": 11` whatever is in the sheet, and `free` as an
+//! empty array (`[`, a newline and `]`), where v2.45.0 saved 10 and an empty
+//! object (`incoming/tdts/v3.8.0/`). Both are written back as they were read.
+//!
+//! `showHeaderDummy` is worth a note, because this crate had it wrong until a
+//! saved sheet turned up: no saved sheet has it — the key is `showHeadDummy`,
+//! the head of the sheet, as `headDummykomas` counts its dummy frames. It
+//! came from following another editor's sample file as though it were the
+//! format.
+//!
+//! # Books
+//!
+//! A time table can have `books`: the books (ブック — a background part laid
+//! over the cels) placed between the ACTION columns, which the application
+//! shows above the column names. v3.8.0 opens and saves them in this shape
+//! (`tests/data/books_v11.tdts`):
+//!
+//! ```text
+//! "books": [ { "fieldId": 0, "tracks": [
+//!     { "texts": ["BOOK1"], "trackNo": 1 },
+//!     { "texts": ["BG", "BOOK2"], "trackNo": 2 } ] } ]
+//! ```
+//!
+//! A track is one place: `trackNo` is how many ACTION columns stand to the
+//! left of it, and `texts` the books stacked there. A book has no timing, only
+//! a place. A sheet with no book has no `books` key at all. This crate has no
+//! model for books; they are kept with the time table's other keys and
+//! written back as they were, and XDTS has nowhere to put them.
 //!
 //! # Cuts and sheets
 //!
@@ -100,10 +123,12 @@
 //! is not official, and `tests/data/` has nothing in field 4, so the tests
 //! for it are built by hand.
 //!
-//! The p1 extension's `options` and `subversion` are XDTS's, and nothing says
-//! the application behind TDTS knows those keys, so a cell's marks are left
-//! out here rather than written into a file that may be refused for having
-//! them.
+//! A cell's marks are left out here. The p1 extension's `options` and
+//! `subversion` are XDTS's, and nothing says the application knows them. The
+//! official cell marks of `data[].id` 1 ([`xdts::ID_CEL_MARK`]) it does not
+//! know either, as of v3.8.0: it keeps an imported `CEL_MARK_1` as the text
+//! `CEL_M`, cut to five characters, and shows no circle
+//! (`incoming/tdts/v3.8.0/marks_saved.tdts`).
 //!
 //! Fields this crate has no model for — 1 and 2, and whichever cell column
 //! the cells are not in — go back as the file had them where the sheet was
@@ -120,8 +145,10 @@ use crate::{
 /// The first line of every TDTS file, which is how one is recognised.
 pub const HEADER: &str = "toeiDigitalTimeSheet Save Data";
 
-/// The version a sheet saved by the application carries, and what this crate
-/// writes. See the module note on why this is not XDTS's 5.
+/// The version this crate writes for a sheet that was not read from TDTS:
+/// the one v2.45.0 saves. v3.8.0 saves 11, and opens 10; a sheet read as 11
+/// is written back as 11 ([`version`]). See the module note on why this is
+/// not XDTS's 5.
 pub const VERSION: u32 = 10;
 
 /// The indent a sheet saved by the application has, in spaces per level.

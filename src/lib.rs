@@ -65,18 +65,22 @@
 //! written, so a sheet does not lose its dialogue or its camera moves by
 //! passing through this crate.
 //!
-//! XDTS has two published versions, and the difference between them is
-//! exactly one thing: version 10 (2022-12-06) lets a camerawork instruction
-//! carry the camera position after the direction, where version 5
-//! (2018-11-29) had only the direction. Both are read. [`xdts::to_string`]
-//! writes 5 with or without the position, because that is what CLIP STUDIO
-//! PAINT EX 5.1.5 exports; see [`xdts::version`].
+//! XDTS has three published specifications. Version 10 (2022-12-06) lets a
+//! camerawork instruction carry the camera position after the direction,
+//! where version 5 (2018-11-29) had only the direction; the 2026-12-01
+//! document adds the cell marks below and no longer lists the versions at
+//! all, and 東映デジタルタイムシート v3.8.0 writes 11. Every version is read.
+//! [`xdts::to_string`] writes 5 with or without the position, because that
+//! is what CLIP STUDIO PAINT EX 5.1.5 exports; see [`xdts::version`].
 //!
-//! One unofficial extension is also carried: p1 adds [`OPTION_KEYFRAME`] and
-//! [`OPTION_REFERENCEFRAME`] to a [`Cell`], which is how a sheet says a
-//! drawing is a key or a reference for the in-betweens. A sheet that uses
-//! neither is written as the published format and says nothing about the
-//! extension; see [`xdts::SUBVERSION_P1`].
+//! A drawing can be marked as a key (原画, circled) or a reference for the
+//! in-betweens (中割り参考, triangled). The 2026-12-01 specification spells
+//! these [`CEL_MARK_1`] and [`CEL_MARK_2`]; OpenToonz's p1 extension, older
+//! and unofficial, spells them [`OPTION_KEYFRAME`] and
+//! [`OPTION_REFERENCEFRAME`]. Both are read into [`Cell::options`], and XDTS
+//! is written with both, so that the readers of either find the marks. A
+//! sheet with no marks is written without either; see
+//! [`xdts::SUBVERSION_P1`].
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -141,15 +145,48 @@ pub const FIELD_CELL_ALT: u32 = 4;
 
 /// 原画 — this drawing is a key, and its number is circled.
 ///
-/// A [`Cell::options`] string, and not part of the published format: see
-/// [`xdts::SUBVERSION_P1`].
+/// A [`Cell::options`] string, from the p1 extension: see
+/// [`xdts::SUBVERSION_P1`]. The published format's spelling is
+/// [`CEL_MARK_1`].
 pub const OPTION_KEYFRAME: &str = "OPTION_KEYFRAME";
 /// 中割参考 — this drawing is a reference for the in-betweens, and its number
 /// is enclosed in a triangle.
 ///
-/// A [`Cell::options`] string, and not part of the published format: see
-/// [`xdts::SUBVERSION_P1`].
+/// A [`Cell::options`] string, from the p1 extension: see
+/// [`xdts::SUBVERSION_P1`]. The published format's spelling is
+/// [`CEL_MARK_2`].
 pub const OPTION_REFERENCEFRAME: &str = "OPTION_REFERENCEFRAME";
+
+/// 原画（◯） — the official spelling of [`OPTION_KEYFRAME`].
+///
+/// The *XDTS File Format* of 2026-12-01 added a second kind of instruction
+/// to the cell field, `id` 1, whose one value is this or [`CEL_MARK_2`]. It
+/// says of a drawing what p1's options say, so it is read into the same
+/// [`Cell::options`] and written beside them: see [`xdts`]'s module note.
+pub const CEL_MARK_1: &str = "CEL_MARK_1";
+/// 中割り参考（△） — the official spelling of [`OPTION_REFERENCEFRAME`].
+/// See [`CEL_MARK_1`].
+pub const CEL_MARK_2: &str = "CEL_MARK_2";
+
+/// The p1 option a cell mark (`id` 1) stands for, or `None` for a value the
+/// specification does not define.
+pub(crate) fn option_of_cel_mark(mark: &str) -> Option<&'static str> {
+    match mark {
+        CEL_MARK_1 => Some(OPTION_KEYFRAME),
+        CEL_MARK_2 => Some(OPTION_REFERENCEFRAME),
+        _ => None,
+    }
+}
+
+/// The cell mark (`id` 1) a p1 option is written as, or `None` for an
+/// option the specification has no mark for.
+pub(crate) fn cel_mark_of_option(option: &str) -> Option<&'static str> {
+    match option {
+        OPTION_KEYFRAME => Some(CEL_MARK_1),
+        OPTION_REFERENCEFRAME => Some(CEL_MARK_2),
+        _ => None,
+    }
+}
 
 /// What can go wrong reading a sheet.
 ///
@@ -189,15 +226,15 @@ impl std::error::Error for Error {}
 /// What is written in one cell: the drawing number or a symbol, and the marks
 /// on it.
 ///
-/// `"1".into()` is a plain cell, which is all the published format has. The
-/// options are the unofficial p1 extension — [`OPTION_KEYFRAME`] and
-/// [`OPTION_REFERENCEFRAME`] — and a cell with none of them is written
-/// exactly as it was before this crate could carry them.
+/// `"1".into()` is a plain cell. The options are the marks on it —
+/// [`OPTION_KEYFRAME`] and [`OPTION_REFERENCEFRAME`], which XDTS also writes
+/// as the official [`CEL_MARK_1`] and [`CEL_MARK_2`] — and a cell with none
+/// of them is written exactly as it was before this crate could carry them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cell {
     /// The drawing number as written, or one of the symbol strings.
     pub value: String,
-    /// The p1 marks on it, usually none.
+    /// The marks on it, usually none, in p1's spelling.
     pub options: Vec<String>,
     /// The index into the sheet's own text colours that this cell is written
     /// in. A TDTS key (`fontColorId`), 0 for the first colour, which is

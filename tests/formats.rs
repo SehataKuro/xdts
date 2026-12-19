@@ -208,7 +208,8 @@ fn tdts_is_not_xdts() {
     assert!(text.contains("\"showHeadDummy\""), "no showHeadDummy");
     assert!(!text.contains("showHeaderDummy"), "the misspelling got out");
     assert!(text.contains("\"headDummykomas\""), "no headDummykomas");
-    // And not `books`, which a saved sheet does not have.
+    // And not `books`: the application writes it only for a sheet with a
+    // book in it (`books_saved_by_version_3_8_0`), and this one has none.
     assert!(!text.contains("books"), "books got out");
     assert!(!text.contains('\r'), "a CR got out");
 }
@@ -1568,4 +1569,66 @@ fn every_cut_of_any_file_is_read() {
             "{name}"
         );
     }
+}
+
+/// 東映デジタルタイムシート v3.8.0 saves `"version": 11`, a `free` that is an
+/// empty array where v2.45.0 saved an empty object, and the books placed
+/// between the ACTION columns as `books`: a sheet it saved with two books in
+/// it, and one with nothing in it, are read and written back byte for byte.
+#[test]
+fn books_saved_by_version_3_8_0() {
+    for name in ["books_v11.tdts", "empty_v11.tdts"] {
+        let text = fixture(name);
+        let s = tdts::from_str(&text).unwrap();
+        assert_eq!(s.version, 11, "{name}");
+        assert_eq!(tdts::version(&s), 11, "{name}");
+        assert_eq!(
+            tdts::to_string(&s, &WriteOptions::default()),
+            text,
+            "{name} did not survive this crate"
+        );
+    }
+
+    // Each book is a track of field 0's books: the names stacked at one
+    // place, and how many ACTION columns stand to the left of it.
+    let s = tdts::from_str(&fixture("books_v11.tdts")).unwrap();
+    let books = s.tables[0]
+        .extra
+        .iter()
+        .find(|(k, _)| k == "books")
+        .map(|(_, v)| v.clone())
+        .expect("the books were not kept");
+    let books = books.as_array().unwrap();
+    assert_eq!(books.len(), 1);
+    assert_eq!(books[0].get("fieldId").and_then(|f| f.as_index()), Some(0));
+    let tracks: Vec<(Vec<String>, u32)> = books[0]
+        .get("tracks")
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t.get("texts")
+                    .unwrap()
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(json::Value::to_text)
+                    .collect(),
+                t.get("trackNo").unwrap().as_index().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        tracks,
+        [
+            (vec!["BOOK1".to_string()], 1),
+            (vec!["BG".to_string(), "BOOK2".to_string()], 2),
+        ]
+    );
+
+    // A sheet with no book has no `books` at all.
+    let empty = fixture("empty_v11.tdts");
+    assert!(!empty.contains("books"));
 }
