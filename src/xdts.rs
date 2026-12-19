@@ -58,9 +58,8 @@
 //! is the reader a sheet most needs to agree with, and 5 is also the version
 //! every reader has. See [`version`]. [`from_str`] accepts both, and does
 //! not refuse a version it has not heard of: files saying 11 exist (DiTiS's
-//! first releases wrote it, a number of DiTiS's own that DiTiS has since
-//! withdrawn, and no other application is known to write), and are read as
-//! written, as any other version is. The published specifications, the latest dated 2022-12-06, define 5
+//! first releases wrote it), and are read as written, as any other version
+//! is. The published specifications, the latest dated 2022-12-06, define 5
 //! and 10 and nothing else.
 //!
 //! All three fields are written: 0 (cells), and 3 (dialogue) and 5
